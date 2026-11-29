@@ -1,0 +1,34 @@
+name: Automatischer Gesamttest
+# Baut das Spiel und führt den Gesamttest aus (tools/tests/e2e.mjs): Laden, Welt, Viertel, Steuerung,
+# Verkehr, Ampeln, Nacht, Handy-Budget. Ohne Grafikkarte (SwiftShader) – geprüft wird Funktion, nicht Bildrate.
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'index.html', 'package*.json', 'vite.config.ts', 'tools/tests/**', 'tools/devicetest/**', '.github/workflows/tests.yml']
+  workflow_dispatch:
+concurrency:
+  group: tests
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Playwright und Chromium
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Gesamttest
+        run: npm test
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Testbericht
+          path: test-out/

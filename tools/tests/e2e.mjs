@@ -1,0 +1,157 @@
+// Automatischer Gesamttest für Lëtz Adventures (Playwright, läuft ohne Grafikkarte mit SwiftShader).
+// Startet einen eigenen kleinen Webserver für dist/, lädt das Spiel in mehreren Lagen und prüft:
+//   Laden ohne Fehler · Welt vollständig · Thin-Instance-Viertel richtig verteilt · Eckpunkt-Budget Handy ·
+//   Steuerung bewegt Blëtz · Verkehr fährt · Ampeln schalten · Nachtlicht · Bildschirmfotos
+// Aufruf: npm run build && node tools/tests/e2e.mjs [--out test-out]
+// Ergebnis: Tabelle in der Konsole, test-out/bericht.json, Bildschirmfotos; Exit-Code 1 bei Fehlern.
+// Bildraten sind ohne Grafikkarte bedeutungslos und werden nicht geprüft.
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DIST = path.join(ROOT, 'dist');
+const OUT = path.resolve(process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : path.join(ROOT, 'test-out'));
+fs.mkdirSync(OUT, { recursive: true });
+if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('dist/ fehlt – zuerst npm run build'); process.exit(2); }
+
+// ---------- kleiner Webserver ----------
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
+const server = http.createServer((req, res) => {
+  const f = path.normalize(path.join(DIST, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+  if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
+
+// ---------- Prüfrahmen ----------
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? '✅' : '❌'} ${name}${detail ? ' – ' + detail : ''}`); };
+const IGNORE = /GL Driver Message|GPU stall|WebGL-|swiftshader|Automatic fallback to software/i;
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+
+async function open(query, ctxOpts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, ...ctxOpts });
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', e => errors.push('Seitenfehler: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !IGNORE.test(m.text())) errors.push(m.text().slice(0, 200)); });
+  const t0 = Date.now();
+  await page.goto(BASE + '?' + query);
+  await page.waitForFunction(() => window.__letz, null, { timeout: 240000, polling: 1000 });
+  return { ctx, page, errors, loadS: (Date.now() - t0) / 1000 };
+}
+
+try {
+  // ===== 1) Desktop, Stufe high: Laden und Welt =====
+  const A = await open('webgl&q=high&h=13');
+  check('Spiel lädt (Desktop, Stufe high)', true, `${A.loadS.toFixed(1)} s`);
+  await A.page.evaluate(() => document.querySelector('.intro button')?.click());
+  await A.page.waitForTimeout(3000);
+  check('keine Fehler in der Konsole', A.errors.length === 0, A.errors.slice(0, 3).join(' | '));
+
+  const world = await A.page.evaluate(() => {
+    const s = window.__letz.scene, names = s.meshes.map(m => m.name);
+    const count = re => names.filter(n => re.test(n)).length;
+    const inst = re => s.meshes.filter(m => re.test(m.name)).reduce((a, m) => a + (m.thinInstanceCount || 0), 0);
+    return {
+      gelaende: count(/^gelaende$/), strassen: count(/^strassen$/), gehwege: count(/^gehwege$/), plaetze: count(/^plaetze$/), ueberwege: count(/^ueberwege$/),
+      waende: count(/^waende_/), fenster: count(/^fenster$/), hochofenRost: count(/^hochofen_rost$/), cowper: count(/^hochofen_cowper$/),
+      bahnhof: count(/^bahnhofsdach$/), ampeln: count(/^ampel_licht\d$/), rahmen: inst(/^fensterrahmen@/), baeume: inst(/^baum@/), laternen: inst(/^street_lamp_mast@/),
+      menschen: window.__letz.people.list.length, autos: window.__letz.traffic.cars.length,
+    };
+  });
+  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 10000, baeume: 300, laternen: 300, menschen: 10, autos: 5 };
+  for (const [k, min] of Object.entries(need)) check(`Welt: ${k}`, world[k] >= min, `${world[k]} (mind. ${min})`);
+
+  // Thin-Instances: jedes Viertel darf nur eigene, nahe Positionen zeichnen (Fehler vom 28.11.: geteilte Geometrie)
+  const spread = await A.page.evaluate(() => {
+    let worst = 0, name = '';
+    for (const m of window.__letz.scene.meshes) {
+      if (!m.name.includes('@') || !m.thinInstanceCount) continue;
+      const W = m.thinInstanceGetWorldMatrices(), p0 = W[0].getTranslation();
+      for (const w of W) { const t = w.getTranslation(), d = Math.hypot(t.x - p0.x, t.z - p0.z); if (d > worst) { worst = d; name = m.name; } } // waagerecht (Höhe zählt nicht)
+    }
+    return { worst: Math.round(worst), name };
+  });
+  check('Thin-Instance-Viertel räumlich zusammen', spread.worst <= Math.ceil(64 * Math.SQRT2) + 1, `größte waagerechte Streuung ${spread.worst} m, erlaubt ≤ 92 m (Diagonale eines 64-m-Viertels) – ${spread.name}`);
+  const geoShared = await A.page.evaluate(() => {
+    const seen = new Map(); let shared = 0;
+    for (const m of window.__letz.scene.meshes) { if (!m.name.includes('@') || !m.geometry) continue; if (seen.has(m.geometry)) shared++; seen.set(m.geometry, m.name); }
+    return shared;
+  });
+  check('Viertel teilen keine Geometrie', geoShared === 0, `${geoShared} geteilt`);
+
+  // Verkehr fährt
+  const carMove = await A.page.evaluate(async () => {
+    const cs = window.__letz.traffic.cars.filter(c => c.kind === 'traffic').slice(0, 10), a = cs.map(c => c.pos.clone());
+    await new Promise(r => setTimeout(r, 4000)); return Math.max(...cs.map((c, i) => c.pos.subtract(a[i]).length()));
+  });
+  check('Verkehr: Autos fahren', carMove > 0.2, `weitestes Auto ${carMove.toFixed(2)} m in 4 s`);
+
+  // Ampeln schalten (Zeit vorspulen)
+  const sig = await A.page.evaluate(() => {
+    const S = window.__letz.signals, mats = [0, 1, 2].map(k => window.__letz.scene.getMaterialByName('ampel_licht' + k));
+    const lit = () => mats.map(m => +(m.emissiveColor.r + m.emissiveColor.g).toFixed(2));
+    S.update(0.01); const a = lit(); S.update(13); const b = lit(); return { a, b };
+  });
+  check('Ampeln schalten um', JSON.stringify(sig.a) !== JSON.stringify(sig.b), `${JSON.stringify(sig.a)} → ${JSON.stringify(sig.b)}`);
+  await A.page.screenshot({ path: path.join(OUT, 'tag_desktop.png') });
+  await A.ctx.close();
+
+  // ===== 2) Steuerung (Stufe low: Software-Grafik schafft dort mehrere Bilder pro Sekunde) =====
+  const C = await open('webgl&q=low');
+  await C.page.evaluate(() => document.querySelector('.intro button')?.click()); await C.page.waitForTimeout(2000);
+  const c0 = await C.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.z]; });
+  await C.page.keyboard.down('KeyW'); await C.page.waitForTimeout(8000);
+  const mv = await C.page.evaluate(() => window.__letz.engine.getFps());
+  await C.page.keyboard.up('KeyW');
+  const c1 = await C.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.z]; });
+  const moved = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]);
+  check('Steuerung: W bewegt Blëtz', moved > 1, `${moved.toFixed(1)} m in 8 s (bei ${mv.toFixed(1)} Bildern/s Software-Grafik)`);
+  check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));
+  await C.ctx.close();
+
+  // ===== 3) Nacht =====
+  const N = await open('webgl&q=mid&h=22');
+  await N.page.waitForTimeout(2000);
+  const night = await N.page.evaluate(() => {
+    const s = window.__letz.scene, g = s.getMaterialByName('asphalt') || s.getMeshByName('strassen').material, glass = s.getMaterialByName('glas');
+    return { dunkel: +window.__letz.env.hour.toFixed(1), boden: +(g.emissiveColor?.r ?? 0).toFixed(2), fenster: +(glass?.emissiveColor?.r ?? 0).toFixed(2), env: +s.environmentIntensity.toFixed(2) };
+  });
+  check('Nacht: Laternenlicht auf der Straße', night.boden > 0.5, `Leuchtstärke ${night.boden}`);
+  check('Nacht: Fenster leuchten', night.fenster > 0.5, `Leuchtstärke ${night.fenster}`);
+  check('Nacht: Himmelslicht gedimmt', night.env < 0.3, `Umgebungslicht ${night.env}`);
+  await N.page.screenshot({ path: path.join(OUT, 'nacht.png') });
+  check('Nacht: keine Fehler', N.errors.length === 0, N.errors.slice(0, 2).join(' | '));
+  await N.ctx.close();
+
+  // ===== 4) Handy (Galaxy-S20-FE-ähnlich): Stufe, Eckpunkt-Budget, Touch-Bedienung =====
+  const M = await open('webgl', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' });
+  await M.page.evaluate(() => document.querySelector('.intro button')?.click());
+  await M.page.waitForTimeout(3000);
+  const mob = await M.page.evaluate(() => {
+    const L = window.__letz, s = L.scene, act = s.getActiveMeshes(), list = act.data.slice(0, act.length);
+    const verts = list.reduce((a, m) => a + m.getTotalVertices() * Math.max(1, m.thinInstanceCount || 0), 0);
+    return { backend: L.backend, tier: L.perf.report().tier, verts, buttons: document.querySelectorAll('.btns button').length, joy: !!document.querySelector('.joy') };
+  });
+  check('Handy: WebGL2 statt WebGPU', mob.backend === 'WebGL2', mob.backend);
+  check('Handy: Stufe nicht high/ultra', mob.tier === 'low' || mob.tier === 'mid', mob.tier);
+  check('Handy: Eckpunkte im Bild < 1,5 Mio.', mob.verts < 1.5e6, `${(mob.verts / 1e6).toFixed(2)} Mio.`);
+  check('Handy: Touch-Steuerung vorhanden', mob.buttons >= 4 && mob.joy, `${mob.buttons} Knöpfe, Steuerknüppel ${mob.joy}`);
+  check('Handy: keine Fehler', M.errors.length === 0, M.errors.slice(0, 2).join(' | '));
+  await M.page.screenshot({ path: path.join(OUT, 'handy.png') });
+  await M.ctx.close();
+} catch (e) {
+  check('Testlauf ohne Abbruch', false, e.message.split('\n')[0]);
+} finally {
+  await browser.close(); server.close();
+  const failed = results.filter(r => !r.ok);
+  fs.writeFileSync(path.join(OUT, 'bericht.json'), JSON.stringify({ datum: new Date().toISOString(), bestanden: results.length - failed.length, fehlgeschlagen: failed.length, ergebnisse: results }, null, 2));
+  console.log(`\n${results.length - failed.length}/${results.length} bestanden${failed.length ? ' – FEHLER: ' + failed.map(f => f.name).join(', ') : ''}`);
+  process.exit(failed.length ? 1 : 0);
+}
