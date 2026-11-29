@@ -1,0 +1,59 @@
+name: Windows-Programm bauen
+# Baut auf einem echten Windows-Rechner das Installationsprogramm (.exe) und eine ZIP-Fassung,
+# testet DirectX 11 und OpenGL (Selbsttest --smoke) und stellt beides als Download bereit
+# (Release „windows-neuste“ und als Artefakt des Laufs).
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'desktop/**', 'index.html', 'package*.json', 'vite.config.ts', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Spiel bauen
+        run: |
+          npm ci
+          npm run build
+      - name: Windows-Programm bauen
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run dist:win
+      - name: Selbsttest DirectX 11 und OpenGL
+        working-directory: desktop
+        shell: bash
+        run: |
+          for r in d3d11 gl; do
+            ./release/win-unpacked/*.exe --smoke --renderer=$r --quality=low 2>&1 | tee smoke-$r.log | grep -E "SMOKE" || true
+          done
+          grep -h SMOKE smoke-*.log > smoke.txt || echo "kein Ergebnis" > smoke.txt
+          cat smoke.txt
+          grep -q '"ok":true' smoke.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Letz-Adventures-Windows
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.zip
+            desktop/smoke.txt
+      - name: Download-Seite aktualisieren (Release windows-neuste)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete windows-neuste --yes --cleanup-tag 2>/dev/null || true
+          gh release create windows-neuste desktop/release/*.exe desktop/release/*.zip \
+            --title "Lëtz Adventures für Windows (neuester Stand)" \
+            --notes "Automatisch gebaut aus ${GITHUB_SHA::7}. Grafik im Menü wählbar: DirectX 11, OpenGL, Vulkan, DirectX 12 (WebGPU). Selbsttest: $(cat desktop/smoke.txt | tr '\n' ' ')" \
+            --prerelease

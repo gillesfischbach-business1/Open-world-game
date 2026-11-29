@@ -1,0 +1,60 @@
+{
+  "name": "letz-adventures",
+  "productName": "Lëtz Adventures",
+  "version": "0.9.0",
+  "description": "Open-World-Spiel in Belval (Luxemburg) – Windows-Programm mit DirectX 11/12, OpenGL oder Vulkan",
+  "main": "main.js",
+  "author": "Lëtz Adventures",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "game": "node -e \"const fs=require('fs');fs.rmSync('game',{recursive:true,force:true});fs.cpSync('../dist','game',{recursive:true})\"",
+    "start": "npm run game && electron .",
+    "smoke": "electron . --smoke",
+    "dist:win": "npm run game && electron-builder --win nsis zip --x64 --publish never",
+    "dist:dir": "npm run game && electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "lu.letz.adventures",
+    "productName": "Lëtz Adventures",
+    "artifactName": "Letz-Adventures-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "main.js",
+      "icon.png",
+      "game/**/*"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "game/**/*.wasm"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Lëtz Adventures"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    },
+    "directories": {
+      "output": "release"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gillesfischbach-business1/open-world-game"
+  }
+}
