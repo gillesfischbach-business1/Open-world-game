@@ -57,10 +57,14 @@ export async function buildTrees(w: WorldData, scene: Scene, height: H, opt: { n
   const cell = (x: number, z: number) => Math.floor((z - a.z0) / G) * nx + Math.floor((x - a.x0) / G);
   for (const r of w.roads) for (let i = 0; i + 2 < r.p.length; i += 3) for (let o = -r.hw - 1; o <= r.hw + 1; o += 2) for (let o2 = -r.hw - 1; o2 <= r.hw + 1; o2 += 2) busy[cell(r.p[i] + o, r.p[i + 1] + o2)] = 1;
   for (const b of w.B) { const f = b[3]; if (!f) continue; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); z0 = Math.min(z0, f[i + 1]); z1 = Math.max(z1, f[i + 1]); }
-    for (let x = x0 - 2; x <= x1 + 2; x += G) for (let z = z0 - 2; z <= z1 + 2; z += G) if (pip(x, z, f)) busy[cell(x, z)] = 1; }
+    for (let x = x0 - 4; x <= x1 + 4; x += G) for (let z = z0 - 4; z <= z1 + 4; z += G) if (pip(x, z, f) || pip(x + 3, z, f) || pip(x - 3, z, f) || pip(x, z + 3, f) || pip(x, z - 3, f)) busy[cell(x, z)] = 1; } // 3 m Abstand zu Wänden
   const free = (x: number, z: number) => x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1 && !busy[cell(x, z)];
   const add = (x: number, z: number, force = false) => { if (force || free(x, z)) { spots.push([x, height(x, z) - 0.1, z, rand() * 6.28]); busy[cell(x, z)] = 1; } };
   for (const [x, z] of w.osm.pts.tree || []) add(x, z, true);                                           // echte Baumstandorte
+  // Alleen: an größeren Straßen alle 12 m junge Bäume im Grünstreifen hinter dem Gehweg (wie auf den Straßenfotos von Belval)
+  for (const r of w.roads) { if (r.tu || r.br || r.hw < 3 || r.t === 'n' || r.t === 'p') continue; let acc = 0;
+    for (let i = 0; i + 5 < r.p.length; i += 3) { const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 3], bz = r.p[i + 4], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue; const nx = -(bz - az) / L, nz = (bx - ax) / L, off = r.hw + 2.4 + 1.4;
+      for (let s = (12 - acc % 12) % 12; s < L; s += 12) for (const side of [1, -1]) { const x = ax + (bx - ax) * s / L + nx * off * side, z = az + (bz - az) * s / L + nz * off * side; add(x, z); } acc += L; } }
   for (const f of w.osm.lines.tree_row || []) for (let i = 0; i + 3 < f.length; i += 2) {                  // Baumreihen alle 8 m
     const L = Math.hypot(f[i + 2] - f[i], f[i + 3] - f[i + 1]); for (let s = 0; s < L; s += 8) add(f[i] + (f[i + 2] - f[i]) * s / L, f[i + 1] + (f[i + 3] - f[i + 1]) * s / L, true); }
   const areas = [...(w.osm.areas.park || []), ...(w.osm.areas.garden || []), ...(w.osm.areas.meadow || []), ...(w.osm.areas.grass || []), ...w.G];

@@ -9,6 +9,7 @@ import { Remote } from './core/remote';
 import { BakedAO } from './world/bake';
 import { buildTrees } from './world/trees';
 import { NightLights } from './world/night';
+import { Signals } from './world/signals';
 import { Input } from './core/input';
 import { loadWorld, makeHeight } from './world/data';
 import { Materials } from './world/materials';
@@ -58,6 +59,7 @@ async function main() {
   setLoad(0.44, 'Stroossen'); await tick();
   const roads = buildRoads(world, scene, mats, height);
   setLoad(0.5, 'Gebaier'); await tick();
+  const signals = new Signals(scene, world, height);
   const buildings = buildBuildings(world, scene, mats, height, quality === 'ultra' ? 3 : quality === 'low' ? 0 : perf.device.mobile ? 1 : 2);
   // vorausberechnete Umgebungsverdeckung (tools/bake/bake_ao.py) – fehlt die Datei, läuft das Spiel ohne
   let ao: BakedAO | null = null;
@@ -217,6 +219,7 @@ async function main() {
     input.update();
     env.setHour((env.hour + dt / 120) % 24); // 1 Spielstunde = 2 Minuten
     nightT += dt; if (nightT > 0.5) { nightT = 0; night?.update(env.hour); }
+    signals.update(dt);
     charge = Math.min(100, charge + dt * 7); talkCool -= dt;
 
     // Aktionen
