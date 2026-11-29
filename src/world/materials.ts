@@ -14,6 +14,9 @@ const DEFS: Record<string, MatDef> = {
   facade: { tex: 'rectangular_facade_tiles', size: 3, rough: 0.6 },
   brick: { tex: 'red_brick_03', size: 3, rough: 0.9 },
   rust: { tex: 'rusty_metal_02', size: 4, rough: 0.7, metal: 0.4 },
+  // nach Straßenfotos von Belval (Panoramax, CC-BY-SA – nur als Vorlage): helle Steinfassaden der Büros, rote „Terres Rouges“
+  office: { tex: 'grey_plaster', size: 3, tint: new Color3(0.93, 0.88, 0.8), rough: 0.7, bump: 0.5 },
+  red: { tex: 'grey_plaster', size: 3, tint: new Color3(0.78, 0.1, 0.08), rough: 0.45, bump: 0.3 },
 };
 
 export class Materials {
@@ -29,7 +32,7 @@ export class Materials {
     m.bumpTexture = t('nor'); m.invertNormalMapY = true; m.bumpTexture.level = d.bump ?? 1;
     m.metallicTexture = null; m.metallic = d.metal ?? 0; m.roughness = d.rough ?? 0.9;
     m.useRoughnessFromMetallicTextureAlpha = false;
-    if (variant?.tint) m.albedoColor = variant.tint;
+    if (variant?.tint) m.albedoColor = variant.tint; else if (d.tint) m.albedoColor = d.tint;
     m.environmentIntensity = 0.9;
     this.cache.set(id, m); return m;
   }

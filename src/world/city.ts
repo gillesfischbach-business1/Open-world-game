@@ -34,8 +34,21 @@ export function buildRoads(w: WorldData, scene: Scene, mats: Materials, height: 
       acc += L;
     }
   }
+  // Fußgängerüberwege (OSM „crossing“): rote Fläche mit weißen Zebrastreifen, wie in Belval
+  const redB = new GeoBuilder();
+  for (const [cx, cz] of w.osm.pts.crossing || []) {
+    let best = 1e9, dx = 1, dz = 0, hw = 3, off = 0;
+    for (const r of w.roads) { if (r.tu || r.br) continue; for (let i = 0; i + 5 < r.p.length; i += 3) { const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 3], bz = r.p[i + 4], L2 = (bx - ax) ** 2 + (bz - az) ** 2; if (L2 < 1e-4) continue;
+      const t = Math.max(0, Math.min(1, ((cx - ax) * (bx - ax) + (cz - az) * (bz - az)) / L2)), px = ax + (bx - ax) * t, pz = az + (bz - az) * t, d = Math.hypot(cx - px, cz - pz);
+      if (d < best) { best = d; const L = Math.sqrt(L2); dx = (bx - ax) / L; dz = (bz - az) / L; hw = Math.max(2.2, r.hw); off = r.p[i + 2] || 0; } } }
+    if (best > 4) continue;
+    const nx = -dz, nz = dx, y = height(cx, cz) + off + 0.075, P = (a: number, b: number, dy = 0) => [cx + dx * a + nx * b, y + dy, cz + dz * a + nz * b];
+    redB.quadUp([P(-2.2, -hw), P(2.2, -hw), P(2.2, hw), P(-2.2, hw)], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    for (let b = -hw + 0.3; b + 0.5 <= hw - 0.2; b += 1) line.quadUp([P(-1.6, b, 0.004), P(1.6, b, 0.004), P(1.6, b + 0.5, 0.004), P(-1.6, b + 0.5, 0.004)], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+  const redMat = new PBRMaterial('rot_markierung', scene); redMat.albedoColor = new Color3(0.62, 0.16, 0.12); redMat.roughness = 0.75; redMat.metallic = 0;
   const lineMat = new PBRMaterial('markierung', scene); lineMat.albedoColor = new Color3(0.92, 0.92, 0.88); lineMat.roughness = 0.6; lineMat.metallic = 0;
-  const out = [road.build('strassen', scene, mats.get('asphalt')), walk.build('gehwege', scene, mats.get('paving')), line.build('markierung', scene, lineMat)].filter(Boolean) as Mesh[];
+  const out = [road.build('strassen', scene, mats.get('asphalt')), walk.build('gehwege', scene, mats.get('paving')), line.build('markierung', scene, lineMat), redB.build('ueberwege', scene, redMat)].filter(Boolean) as Mesh[];
   for (const m of out) { m.receiveShadows = true; (m.material as PBRMaterial).zOffset = -2; }
   // Kollision nur Gehweg-Kanten sind niedrig → Straße/Gehweg als ein Boden-Kollider
   for (const m of out.slice(0, 2)) new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0, friction: 0.9 }, scene);
@@ -45,9 +58,13 @@ export function buildRoads(w: WorldData, scene: Scene, mats: Materials, height: 
 /* ------------------------------------------------------------------ Gebäude */
 const styleOf = (name: string, h: number, r: () => number) => {
   if (/Haut fourneau|Möllerei/i.test(name)) return 'rust';
-  if (/Rockhal|Plaza|Maison du Savoir|Innovation|Sciences|Université/i.test(name)) return 'facade';
-  if (/Halle|Massenoire|Terres Rouges/i.test(name)) return 'brick';
-  return h > 14 ? (r() < 0.5 ? 'facade' : 'concrete') : r() < 0.65 ? 'plaster' : 'brick';
+  if (/Rockhal/i.test(name)) return 'facade';                                                   // dunkle Konzerthalle
+  if (/Plaza|Maison du Savoir|Innovation|Sciences|Université/i.test(name)) return 'office';     // helle Stein-/Glasfassaden (Fotos)
+  if (/Terres Rouges/i.test(name)) return 'red';
+  if (/Halle|Massenoire/i.test(name)) return 'brick';
+  // Belval: neue Bürohäuser meist helle Steinfassade mit großen Fensterbändern (Straßenfotos)
+  if (h > 14) { const v = r(); return v < 0.78 ? 'office' : v < 0.92 ? 'concrete' : 'brick'; } // dunkle Fliesenfassade nur noch für die Rockhal
+  return r() < 0.65 ? 'plaster' : 'brick';
 };
 /** offene Bahnsteigdächer (Belval-Université) */
 export const isCanopy = (name: string) => /^Belval-Université$|^Gare |Bahnsteig/i.test(name || '');
@@ -101,7 +118,7 @@ export function buildBuildings(w: WorldData, scene: Scene, mats: Materials, heig
       if (par) { vface(g, top, top + par, -0.25, false); hface(roof, top + par, 0, -0.25, true); }
       if (detail >= 2 && st !== 'rust') {
         if (hgt > 7) { vface(g, top - 0.5, top - 0.15, 0.28); hface(g, top - 0.15, 0, 0.28, true); hface(g, top - 0.5, 0, 0.28, false); } // Gesims
-        if (st === 'facade' || st === 'concrete') for (let y = base + 3.2; y < top - 1.5; y += 3.2) { // Geschossbänder
+        if (st === 'facade' || st === 'concrete' || st === 'office') for (let y = base + 3.2; y < top - 1.5; y += 3.2) { // Geschossbänder
           vface(g, y - 0.12, y + 0.08, 0.06); hface(g, y + 0.08, 0, 0.06, true); hface(g, y - 0.12, 0, 0.06, false);
         }
       }
@@ -110,7 +127,8 @@ export function buildBuildings(w: WorldData, scene: Scene, mats: Materials, heig
         const floors = Math.floor((hgt - 1) / 3.2), bays = Math.floor(L / 3.2), off = (L - bays * 3.2) / 2;
         for (let f = 0; f < floors; f++) for (let k = 0; k < bays; k++) {
           if (f === 0 && r() < 0.2) continue;
-          const s0 = off + k * 3.2 + 0.85, s1 = s0 + 1.5, y0 = base + f * 3.2 + (f === 0 ? 0.6 : 0.9), y1 = y0 + (f === 0 ? 2.2 : 1.7);
+          const band = st === 'office' || st === 'red'; // Fensterbänder: breit und hoch
+          const s0 = off + k * 3.2 + (band ? 0.35 : 0.85), s1 = s0 + (band ? 2.5 : 1.5), y0 = base + f * 3.2 + (f === 0 ? 0.6 : band ? 0.5 : 0.9), y1 = y0 + (f === 0 ? 2.2 : band ? 2.3 : 1.7);
           const pt = (s: number, y: number, d: number) => [ax + (bx - ax) * s / L + nx * d, y, az + (bz - az) * s / L + nz * d];
           const gq = [pt(s0, y0, 0.03), pt(s1, y0, 0.03), pt(s1, y1, 0.03), pt(s0, y1, 0.03)];
           if (out) glass.quad(gq, [[0, 0], [1, 0], [1, 1], [0, 1]]); else glass.quad([gq[1], gq[0], gq[3], gq[2]], [[1, 0], [0, 0], [0, 1], [1, 1]]);
@@ -145,7 +163,7 @@ export function buildBuildings(w: WorldData, scene: Scene, mats: Materials, heig
   }
   const postM = posts.build('stuetzen', scene, mats.get('concrete')); if (postM) out.push(postM);
   const roofM = roof.build('daecher', scene, mats.get('concrete')); if (roofM) { roofM.material!.backFaceCulling = false; out.push(roofM); }
-  const gm = new PBRMaterial('glas', scene); gm.albedoColor = new Color3(0.05, 0.07, 0.09); gm.metallic = 0.6; gm.roughness = 0.06; gm.environmentIntensity = 1.4;
+  const gm = new PBRMaterial('glas', scene); gm.albedoColor = new Color3(0.07, 0.13, 0.2); gm.metallic = 0.65; gm.roughness = 0.05; gm.environmentIntensity = 1.5; // blau getönt wie in Belval
   const fm = new PBRMaterial('fensterbank', scene); fm.albedoColor = new Color3(0.75, 0.75, 0.73); fm.metallic = 0.2; fm.roughness = 0.5;
   const gl = glass.build('fenster', scene, gm), fr = frame.build('fensterbaenke', scene, fm);
   for (const m of out) { m.receiveShadows = true; new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0 }, scene); }
