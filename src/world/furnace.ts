@@ -16,7 +16,7 @@ function meters(m: Mesh, su: number, sv: number) {
 }
 
 export function buildFurnace(scene: Scene, ring: number[], ground: number, rust: Material, quality: number): Mesh[] {
-  const T = quality >= 2 ? 28 : 14, rustP: Mesh[] = [], steelP: Mesh[] = [];
+  const T = quality >= 2 ? 28 : 14, rustP: Mesh[] = [], steelP: Mesh[] = [], silverP: Mesh[] = [];
   // Mitte und Hauptrichtung des Grundrisses
   let cx = 0, cz = 0; const n = ring.length / 2; for (let i = 0; i < n; i++) { cx += ring[2 * i]; cz += ring[2 * i + 1]; } cx /= n; cz /= n;
   let best = 0, ang = 0; for (let i = 0; i < n; i++) { const dx = ring[(2 * i + 2) % ring.length] - ring[2 * i], dz = ring[(2 * i + 3) % ring.length] - ring[2 * i + 1], L = Math.hypot(dx, dz); if (L > best) { best = L; ang = Math.atan2(dz, dx); } }
@@ -43,8 +43,9 @@ export function buildFurnace(scene: Scene, ring: number[], ground: number, rust:
   cyl(1.2, 5.5, 6, P(0, -30, 12)); cyl(5.5, 5.5, 12, P(0, -30, 18)); cyl(5.5, 1.5, 4, P(0, -30, 30));
   // drei Winderhitzer (Cowper) mit Kuppel + Heißwindleitung
   for (let k = -1; k <= 1; k++) {
-    const base = P(k * 12, 30, 0); cyl(4.6, 4.6, 36, base);
-    put(meters(MeshBuilder.CreateSphere('kuppel', { diameter: 9.2, segments: T >> 1, slice: 0.5 }, scene), 29, 7), rustP, base.add(new Vector3(0, 36, 0)));
+    // silbergrau gestrichen wie auf den Fotos (Wikimedia Commons „Belval, Héichuewen A“)
+    const base = P(k * 12, 30, 0); cyl(4.6, 4.6, 36, base, silverP);
+    put(meters(MeshBuilder.CreateSphere('kuppel', { diameter: 9.2, segments: T >> 1, slice: 0.5 }, scene), 29, 7), silverP, base.add(new Vector3(0, 36, 0)));
   }
   steelP.push(meters(MeshBuilder.CreateTube('heisswind', { path: [P(-16, 24, 20), P(16, 24, 20), P(16, 12, 20)], radius: 1.1, tessellation: T >> 1 }, scene), 7, 40));
   // Schornstein
@@ -59,7 +60,8 @@ export function buildFurnace(scene: Scene, ring: number[], ground: number, rust:
   const rustD = (rust as PBRMaterial).clone('rost_hochofen'); rustD.albedoColor = new Color3(0.42, 0.27, 0.2); rustD.roughness = 0.8; rust = rustD;
   const steel = new PBRMaterial('stahl_dunkel', scene); steel.albedoColor = new Color3(0.16, 0.14, 0.13); steel.metallic = 0.7; steel.roughness = 0.55;
   const out: Mesh[] = [];
-  for (const [parts, mat, name] of [[rustP, rust, 'hochofen_rost'], [steelP, steel, 'hochofen_stahl']] as const) {
+  const silver = new PBRMaterial('silber_cowper', scene); silver.albedoColor = new Color3(0.66, 0.67, 0.68); silver.metallic = 0.85; silver.roughness = 0.38;
+  for (const [parts, mat, name] of [[rustP, rust, 'hochofen_rost'], [steelP, steel, 'hochofen_stahl'], [silverP, silver, 'hochofen_cowper']] as const) {
     const m = Mesh.MergeMeshes(parts as Mesh[], true, true); if (!m) continue;
     m.name = name; m.material = mat; m.receiveShadows = true; m.isPickable = false;
     new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0 }, scene); out.push(m);
