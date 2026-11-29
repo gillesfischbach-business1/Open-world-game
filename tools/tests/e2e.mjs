@@ -34,6 +34,13 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail
 const IGNORE = /GL Driver Message|GPU stall|WebGL-|swiftshader|Automatic fallback to software/i;
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
+const notes = [];
+async function shot(page, file) { // Bildschirmfoto ist Beleg, keine Prüfung: langsame Software-Grafik darf es nicht scheitern lassen
+  try { await page.screenshot({ path: path.join(OUT, file), timeout: 120000 }); }
+  catch (e) { notes.push(`Bildschirmfoto ${file} übersprungen (${e.message.split('\n')[0].slice(0, 80)})`); console.log('ℹ️ ' + notes.at(-1)); }
+}
+/** jeder Abschnitt für sich: ein Abbruch verhindert die übrigen Abschnitte nicht */
+async function section(name, fn) { try { await fn(); } catch (e) { check(`${name}: ohne Abbruch`, false, e.message.split('\n')[0]); } }
 async function open(query, ctxOpts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, ...ctxOpts });
   const page = await ctx.newPage(); const errors = [];
@@ -46,6 +53,7 @@ async function open(query, ctxOpts = {}) {
 }
 
 try {
+  await section('Desktop', async () => {
   // ===== 1) Desktop, Stufe high: Laden und Welt =====
   const A = await open('webgl&q=high&h=13');
   check('Spiel lädt (Desktop, Stufe high)', true, `${A.loadS.toFixed(1)} s`);
@@ -99,9 +107,11 @@ try {
     S.update(0.01); const a = lit(); S.update(13); const b = lit(); return { a, b };
   });
   check('Ampeln schalten um', JSON.stringify(sig.a) !== JSON.stringify(sig.b), `${JSON.stringify(sig.a)} → ${JSON.stringify(sig.b)}`);
-  await A.page.screenshot({ path: path.join(OUT, 'tag_desktop.png') });
+  await shot(A.page, 'tag_desktop.png');
   await A.ctx.close();
 
+  });
+  await section('Steuerung', async () => {
   // ===== 2) Steuerung (Stufe low: Software-Grafik schafft dort mehrere Bilder pro Sekunde) =====
   const C = await open('webgl&q=low');
   await C.page.evaluate(() => document.querySelector('.intro button')?.click()); await C.page.waitForTimeout(2000);
@@ -115,6 +125,8 @@ try {
   check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));
   await C.ctx.close();
 
+  });
+  await section('Nacht', async () => {
   // ===== 3) Nacht =====
   const N = await open('webgl&q=mid&h=22');
   await N.page.waitForTimeout(2000);
@@ -125,10 +137,12 @@ try {
   check('Nacht: Laternenlicht auf der Straße', night.boden > 0.5, `Leuchtstärke ${night.boden}`);
   check('Nacht: Fenster leuchten', night.fenster > 0.5, `Leuchtstärke ${night.fenster}`);
   check('Nacht: Himmelslicht gedimmt', night.env < 0.3, `Umgebungslicht ${night.env}`);
-  await N.page.screenshot({ path: path.join(OUT, 'nacht.png') });
+  await shot(N.page, 'nacht.png');
   check('Nacht: keine Fehler', N.errors.length === 0, N.errors.slice(0, 2).join(' | '));
   await N.ctx.close();
 
+  });
+  await section('Handy', async () => {
   // ===== 4) Handy (Galaxy-S20-FE-ähnlich): Stufe, Eckpunkt-Budget, Touch-Bedienung =====
   const M = await open('webgl', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' });
@@ -144,14 +158,13 @@ try {
   check('Handy: Eckpunkte im Bild < 1,5 Mio.', mob.verts < 1.5e6, `${(mob.verts / 1e6).toFixed(2)} Mio.`);
   check('Handy: Touch-Steuerung vorhanden', mob.buttons >= 4 && mob.joy, `${mob.buttons} Knöpfe, Steuerknüppel ${mob.joy}`);
   check('Handy: keine Fehler', M.errors.length === 0, M.errors.slice(0, 2).join(' | '));
-  await M.page.screenshot({ path: path.join(OUT, 'handy.png') });
+  await shot(M.page, 'handy.png');
   await M.ctx.close();
-} catch (e) {
-  check('Testlauf ohne Abbruch', false, e.message.split('\n')[0]);
+  });
 } finally {
   await browser.close(); server.close();
   const failed = results.filter(r => !r.ok);
-  fs.writeFileSync(path.join(OUT, 'bericht.json'), JSON.stringify({ datum: new Date().toISOString(), bestanden: results.length - failed.length, fehlgeschlagen: failed.length, ergebnisse: results }, null, 2));
+  fs.writeFileSync(path.join(OUT, 'bericht.json'), JSON.stringify({ datum: new Date().toISOString(), hinweise: notes, bestanden: results.length - failed.length, fehlgeschlagen: failed.length, ergebnisse: results }, null, 2));
   console.log(`\n${results.length - failed.length}/${results.length} bestanden${failed.length ? ' – FEHLER: ' + failed.map(f => f.name).join(', ') : ''}`);
   process.exit(failed.length ? 1 : 0);
 }
