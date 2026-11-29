@@ -25,8 +25,8 @@ export interface Preset {
 export const PRESETS: Record<Tier, Preset> = {
   low:  { maxMP: 0.45, minScale: 0.45, shadows: 0,    ssao: false, bloom: false, msaa: 1, people: 10, seated: 6,  cars: 10, peopleView: 75,  animView: 35, trafficView: 200, farClip: 1400, hdr: '1k', heroLight: false },
   mid:  { maxMP: 0.9,  minScale: 0.5,  shadows: 1024, ssao: false, bloom: true,  msaa: 1, people: 20, seated: 12, cars: 20, peopleView: 110, animView: 60, trafficView: 280, farClip: 3500, hdr: '2k', heroLight: true },
-  ultra: { maxMP: 3.7, minScale: 0.7, shadows: 4096, ssao: true, bloom: true, msaa: 4, ssr: false, people: 48, seated: 28, cars: 44, peopleView: 180, animView: 140, trafficView: 400, farClip: 8000, hdr: '2k', heroLight: true },
-  high: { maxMP: 2.2,  minScale: 0.6,  shadows: 2048, ssao: true,  bloom: true,  msaa: 4, people: 34, seated: 20, cars: 32, peopleView: 140, animView: 90, trafficView: 320, farClip: 8000, hdr: '2k', heroLight: true },
+  ultra: { maxMP: 3.7, minScale: 0.7, shadows: 4096, ssao: false, bloom: true, msaa: 4, ssr: false, people: 48, seated: 28, cars: 44, peopleView: 180, animView: 140, trafficView: 400, farClip: 8000, hdr: '2k', heroLight: true },
+  high: { maxMP: 2.2,  minScale: 0.6,  shadows: 2048, ssao: false,  bloom: true,  msaa: 4, people: 34, seated: 20, cars: 32, peopleView: 140, animView: 90, trafficView: 320, farClip: 8000, hdr: '2k', heroLight: true },
 };
 
 const KEY = 'letz-perf-v1';

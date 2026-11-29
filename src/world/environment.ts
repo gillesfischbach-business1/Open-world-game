@@ -13,7 +13,7 @@ export class Environment {
   sun: DirectionalLight; shadows: CascadedShadowGenerator | null = null; pipeline: DefaultRenderingPipeline; ssao: SSAO2RenderingPipeline | null = null;
   hour = 10.5;
   constructor(private scene: Scene, private camera: Camera, P: Preset) {
-    const quality = P.shadows >= 2048 && P.ssao ? 'high' : P.shadows > 0 ? 'mid' : 'low', ultra = P.shadows >= 4096;
+    const quality = P.shadows >= 2048 ? 'high' : P.shadows > 0 ? 'mid' : 'low', ultra = P.shadows >= 4096;
     // vorgefilterter Himmel (.env, tools/sky/make_env.js): ~6× kleiner als .hdr und ohne Umrechnung beim Start; ?noenv = Original-HDR
     const env = !new URLSearchParams(location.search).has('noenv');
     const hdrQ = new URLSearchParams(location.search).get('hdr'); if (hdrQ === '1k' || hdrQ === '2k') P = { ...P, hdr: hdrQ }; // Werkzeug: Himmelsgröße erzwingen
@@ -55,7 +55,7 @@ export class Environment {
   setShadows(on: boolean) { this.scene.shadowsEnabled = on && !!this.shadows; }
   /** Umgebungsverdeckung an/aus (wird bei Bedarf erzeugt bzw. entfernt) */
   setSSAO(on: boolean) {
-    if (on && !this.ssao) { const s = this.ssao = new SSAO2RenderingPipeline('ao', this.scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [this.camera], true); s.radius = 1.2; s.totalStrength = 1.1; s.samples = 16; s.maxZ = 120; }
+    if (on && !this.ssao) { const s = this.ssao = new SSAO2RenderingPipeline('ao', this.scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [this.camera], true); s.radius = 0.55; s.totalStrength = 0.9; s.samples = 16; s.maxZ = 80; s.expensiveBlur = true; /* kleiner Radius: kein Schleier um Autos/Figuren */ }
     else if (!on && this.ssao) { this.ssao.dispose(); this.ssao = null; }
   }
   setBloom(on: boolean) { this.pipeline.bloomEnabled = on; }

@@ -1,8 +1,9 @@
-import { SceneLoader, Quaternion, Vector3, Axis, PointLight, Color3, type AssetContainer, type Scene, type TransformNode, type AbstractMesh } from '@babylonjs/core';
+import { Quaternion, Vector3, Axis, PointLight, Color3, type AssetContainer, type Scene, type TransformNode, type AbstractMesh } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import type { Network, Path, Sample } from '../world/network';
 import { rng } from '../world/data';
 import { Rays } from '../core/ray';
+import { buildCarTemplates, paint, paintCount } from './carmodels';
 
 const CIVIL: Array<[string, number]> = [['sedan', 5], ['hatchback-sports', 3], ['suv', 3], ['suv-luxury', 2], ['sedan-sports', 1], ['taxi', 2], ['van', 2], ['delivery', 2], ['truck', 1], ['garbage-truck', 0.5], ['ambulance', 0.3]];
 const SCALE = 1.75;
@@ -12,13 +13,13 @@ interface Wheel { n: TransformNode; base: Quaternion; front: boolean; }
 
 /** Ein Fahrzeug: fährt im Verkehr, steht geparkt, wird von Blëtz gefahren oder ist Polizei. */
 export class Car {
-  kind: Kind = 'traffic'; pos = new Vector3(); yaw = 0; speed = 0; steer = 0; spin = 0; stalled = 0; vy = 0; stuck = 0; bounce = 0;
+  wheelR = 0.3 * SCALE; kind: Kind = 'traffic'; pos = new Vector3(); yaw = 0; speed = 0; steer = 0; spin = 0; stalled = 0; vy = 0; stuck = 0; bounce = 0;
   path!: Path; s = 0; dir: 1 | -1 = 1;
   constructor(public model: string, public root: TransformNode, public meshes: AbstractMesh[], public wheels: Wheel[]) {}
   get fwd() { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   sync(dt: number) {
     this.root.position.copyFrom(this.pos); this.root.rotationQuaternion = Quaternion.FromEulerAngles(0, this.yaw, 0);
-    this.spin += this.speed * dt / (0.3 * SCALE);
+    this.spin += this.speed * dt / this.wheelR;
     for (const w of this.wheels) w.n.rotationQuaternion = Quaternion.RotationAxis(Axis.Y, w.front ? this.steer : 0).multiply(w.base).multiply(Quaternion.RotationAxis(Axis.X, this.spin));
   }
 }
@@ -39,9 +40,9 @@ export class Traffic {
     this.rays = new Rays(scene);
     this.siren = new PointLight('blaulicht', new Vector3(), scene); this.siren.intensity = 0; this.siren.range = 30;
   }
+  /** Fahrzeuge aus Code (vehicles/carmodels.ts) – keine Dateien mehr zu laden */
   async load(onProgress?: (f: number) => void) {
-    const names = [...CIVIL.map(c => c[0]), 'police']; let done = 0;
-    await Promise.all(names.map(async n => { { const c = await SceneLoader.LoadAssetContainerAsync('./assets/models/cars/', n + '.glb', this.scene); for (const g of c.animationGroups) g.stop(); this.tpl.set(n, c); } onProgress?.(++done / names.length); }));
+    this.tpl = buildCarTemplates(this.scene, SCALE); onProgress?.(1);
   }
   private make(model: string): Car {
     const inst = this.tpl.get(model)!.instantiateModelsToScene(n => n, false);
@@ -50,7 +51,9 @@ export class Traffic {
     const meshes = root.getChildMeshes(false); for (const m of meshes) { m.isPickable = true; m.receiveShadows = true; }
     // Räder, die selbst Meshes sind
     for (const m of meshes) if (m.name.startsWith('wheel') && !wheels.some(w => w.n === m)) wheels.push({ n: m, base: m.rotationQuaternion?.clone() ?? Quaternion.Identity(), front: m.name.includes('front') });
-    const c = new Car(model, root, meshes, wheels); for (const m of meshes) m.metadata = { car: c };
+    // Lackfarbe je Auto (Polizei, Taxi, Krankenwagen bleiben weiß)
+    if (!['police', 'taxi', 'ambulance'].includes(model)) { const pm = paint(this.scene, Math.floor(this.r() * paintCount)); for (const m of meshes) if (m.name === 'lack') m.material = pm; }
+    const c = new Car(model, root, meshes, wheels); c.wheelR = 0.34; for (const m of meshes) m.metadata = { car: c };
     return c;
   }
   private pickModel() { const tot = CIVIL.reduce((a, c) => a + c[1], 0); let x = this.r() * tot; for (const [n, w] of CIVIL) if ((x -= w) <= 0) return n; return 'sedan'; }

@@ -70,9 +70,10 @@ try {
       waende: count(/^waende_/), fenster: count(/^fenster$/), hochofenRost: count(/^hochofen_rost$/), cowper: count(/^hochofen_cowper$/),
       bahnhof: count(/^bahnhofsdach$/), ampeln: count(/^ampel_licht\d$/), rahmen: inst(/^fensterrahmen@/), baeume: inst(/^baum@/), laternen: inst(/^street_lamp_mast@/),
       menschen: window.__letz.people.list.length, autos: window.__letz.traffic.cars.length,
+      autoLack: s.meshes.filter(m => m.name === 'lack' && m.isEnabled()).length, autoRaeder: s.transformNodes.filter(t => /^wheel-front-left/.test(t.name)).length,
     };
   });
-  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 10000, baeume: 300, laternen: 300, menschen: 10, autos: 5 };
+  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 10000, baeume: 300, laternen: 300, menschen: 10, autos: 5, autoLack: 5, autoRaeder: 5 };
   for (const [k, min] of Object.entries(need)) check(`Welt: ${k}`, world[k] >= min, `${world[k]} (mind. ${min})`);
 
   // Thin-Instances: jedes Viertel darf nur eigene, nahe Positionen zeichnen (Fehler vom 28.11.: geteilte Geometrie)

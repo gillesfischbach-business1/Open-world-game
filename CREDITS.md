@@ -16,6 +16,6 @@
 | Physik | Havok für Babylon.js | MIT |
 
 ## Figuren und Fahrzeuge
-- **Kenney – Car Kit 3.1** (13 Fahrzeuge inkl. Polizei, Taxi, Bus-ähnliche Lieferwagen, mit getrennten Rädern) – CC0, www.kenney.nl
+- Fahrzeuge: eigene Modelle aus Code (src/vehicles/carmodels.ts) – die früheren Kenney-Spielzeugautos (CC0) werden nicht mehr verwendet
 - **Blëtz** – eigenes Modell, im Code aus Grundformen gebaut (src/player/bletz.ts)
 - **Realistische Menschen und Bewegungen:** Microsoft Rocketbox Avatar Library (22 Figuren, Motion-Capture-Animationen) – MIT-Lizenz, © Microsoft, https://github.com/microsoft/Microsoft-Rocketbox (umgewandelt nach glTF, verkleinert)
