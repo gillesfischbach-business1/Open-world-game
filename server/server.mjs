@@ -3,7 +3,7 @@
 //   Browser des Spielers  ⇄  dieser Server (HTTP + WebSocket)  ⇄  Spiel im Server-Browser (Chromium, ?stream)
 //
 // Der Spieler braucht nur einen Browser, der H.264 abspielen kann (praktisch jedes Gerät seit 2020).
-// Start:  node server/server.mjs      (Umgebung: PORT, GAME_DIR, VIEW_W, VIEW_H, FPS, QUALITY, GPU_ARGS)
+// Start:  node server/server.mjs      (Umgebung: PORT, GAME_DIR, PLAY_PAGE, VIEW_W, VIEW_H, FPS, QUALITY, GPU_ARGS)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.PORT || 7860);
+const PLAY_PAGE = process.env.PLAY_PAGE || 'play.html';
 const GAME_DIR = path.resolve(process.env.GAME_DIR || path.join(here, '..', 'dist'));
 const PUB = path.join(here, 'public');
 const VIEW = { width: +(process.env.VIEW_W || 1280), height: +(process.env.VIEW_H || 720) };
@@ -36,7 +37,7 @@ function serve(res, file) {
 const state = { config: null, hud: '', map: '', stats: {}, started: Date.now(), clients: 0, controller: null };
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'); let p = decodeURIComponent(u.pathname);
-  if (p === '/' || p === '/play') return serve(res, path.join(PUB, 'play.html'));
+  if (p === '/' || p === '/play') return serve(res, path.join(PUB, PLAY_PAGE));
   if (p === '/status') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: !!state.config, ...state.stats, config: state.config, clients: state.clients, uptimeS: Math.round((Date.now() - state.started) / 1000) })); return; }
   if (p === '/hud.css') { const c = gameCss(); if (!c) { res.writeHead(404); res.end(); return; } return serve(res, path.join(GAME_DIR, c)); }
   if (p.startsWith('/game/')) { const f = path.normalize(path.join(GAME_DIR, p.slice(6))); if (!f.startsWith(GAME_DIR)) { res.writeHead(403); res.end(); return; } return serve(res, f); }
