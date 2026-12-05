@@ -1,0 +1,127 @@
+/**
+ * Geometrie-Baukasten: sammelt Kästen, Dächer, Kuppeln, Zylinder … in EINEM Puffer.
+ * Ein ganzes Viertel wird so zu einem einzigen Netz = ein Zeichenaufruf (wichtig fürs Handy).
+ * Flache Normalen (pro Fläche) passen zum Anime-Look mit klaren Kanten.
+ * Farbe: RGBA – A bedeutet bei statischer Welt „leuchtet nachts“, bei Figuren „wird eingefärbt“.
+ */
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+
+export type RGBA = [number, number, number, number?];
+export const hex = (h: string, a = 0): RGBA => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, a]; };
+export const shade = (c: RGBA, f: number): RGBA => [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f), c[3] ?? 0];
+export const mixc = (a: RGBA, b: RGBA, t: number): RGBA => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] ?? 0];
+
+export class Geo {
+  pos: number[] = []; nrm: number[] = []; col: number[] = []; idx: number[] = [];
+  // aktuelle Verschiebung/Drehung (um Y) für alle folgenden Teile
+  private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0;
+  at(x: number, y: number, z: number, rotY = 0) { this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(rotY); this.s = Math.sin(rotY); return this; }
+  get count() { return this.pos.length / 3; }
+
+  private tp(x: number, y: number, z: number): [number, number, number] { return [this.ox + x * this.c + z * this.s, this.oy + y, this.oz - x * this.s + z * this.c]; }
+  private tn(x: number, y: number, z: number): [number, number, number] { return [x * this.c + z * this.s, y, -x * this.s + z * this.c]; }
+
+  /** Vieleck (konvex, gegen den Uhrzeigersinn von außen gesehen), flache Normale */
+  poly(pts: [number, number, number][], col: RGBA) {
+    const a = pts[0], b = pts[1], cc = pts[2];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = cc[0] - a[0], vy = cc[1] - a[1], vz = cc[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const n = this.tn(nx, ny, nz), base = this.count;
+    for (const p of pts) { this.pos.push(...this.tp(p[0], p[1], p[2])); this.nrm.push(...n); this.col.push(col[0], col[1], col[2], col[3] ?? 0); }
+    // Babylon: Linkshänder, Vorderseite im Uhrzeigersinn → Reihenfolge umdrehen
+    for (let i = 1; i < pts.length - 1; i++) this.idx.push(base, base + i + 1, base + i);
+    return this;
+  }
+  quad(a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], col: RGBA) { return this.poly([a, b, c, d], col); }
+
+  /** Kasten: Mittelpunkt unten (x, y0, z), Größe sx × sy × sz; top = eigene Farbe oben */
+  box(x: number, y0: number, z: number, sx: number, sy: number, sz: number, col: RGBA, top?: RGBA, skipBottom = true) {
+    const X0 = x - sx / 2, X1 = x + sx / 2, Y0 = y0, Y1 = y0 + sy, Z0 = z - sz / 2, Z1 = z + sz / 2;
+    const side = col, sideD = shade(col, 0.93);
+    this.quad([X0, Y0, Z1], [X1, Y0, Z1], [X1, Y1, Z1], [X0, Y1, Z1], side);   // +z
+    this.quad([X1, Y0, Z0], [X0, Y0, Z0], [X0, Y1, Z0], [X1, Y1, Z0], side);   // -z
+    this.quad([X1, Y0, Z1], [X1, Y0, Z0], [X1, Y1, Z0], [X1, Y1, Z1], sideD);  // +x
+    this.quad([X0, Y0, Z0], [X0, Y0, Z1], [X0, Y1, Z1], [X0, Y1, Z0], sideD);  // -x
+    this.quad([X0, Y1, Z1], [X1, Y1, Z1], [X1, Y1, Z0], [X0, Y1, Z0], top ?? col); // oben
+    if (!skipBottom) this.quad([X0, Y0, Z0], [X1, Y0, Z0], [X1, Y0, Z1], [X0, Y0, Z1], col);
+    return this;
+  }
+
+  /** Satteldach über einem Kasten (First entlang x) */
+  gable(x: number, y0: number, z: number, sx: number, sz: number, h: number, col: RGBA, gableCol: RGBA, over = 0.4) {
+    const X0 = x - sx / 2 - over, X1 = x + sx / 2 + over, Z0 = z - sz / 2 - over, Z1 = z + sz / 2 + over, Y = y0 + h;
+    this.quad([X0, y0, Z1], [X1, y0, Z1], [X1, Y, z], [X0, Y, z], col);
+    this.quad([X1, y0, Z0], [X0, y0, Z0], [X0, Y, z], [X1, Y, z], shade(col, 0.85));
+    const gx0 = x - sx / 2, gx1 = x + sx / 2, gz0 = z - sz / 2, gz1 = z + sz / 2;
+    this.poly([[gx1, y0, gz1], [gx1, y0, gz0], [gx1, Y - h * over / (sz / 2 + over), z]], gableCol);
+    this.poly([[gx0, y0, gz0], [gx0, y0, gz1], [gx0, Y - h * over / (sz / 2 + over), z]], gableCol);
+    return this;
+  }
+  /** Mansarddach (Luxemburger Altstadt): steil unten, flach oben */
+  mansard(x: number, y0: number, z: number, sx: number, sz: number, h: number, col: RGBA) {
+    const i = Math.min(sx, sz) * 0.22, X0 = x - sx / 2, X1 = x + sx / 2, Z0 = z - sz / 2, Z1 = z + sz / 2, Y = y0 + h;
+    const a = [X0 + i, Y, Z0 + i] as [number, number, number], b = [X1 - i, Y, Z0 + i] as [number, number, number], c = [X1 - i, Y, Z1 - i] as [number, number, number], d = [X0 + i, Y, Z1 - i] as [number, number, number];
+    this.quad([X0, y0, Z1], [X1, y0, Z1], c, d, col);
+    this.quad([X1, y0, Z0], [X0, y0, Z0], a, b, shade(col, 0.9));
+    this.quad([X1, y0, Z1], [X1, y0, Z0], b, c, shade(col, 0.82));
+    this.quad([X0, y0, Z0], [X0, y0, Z1], d, a, shade(col, 0.82));
+    this.quad(d, c, b, a, shade(col, 1.08));
+    return this;
+  }
+  /** Zylinder / Kegelstumpf */
+  cyl(x: number, y0: number, z: number, r0: number, h: number, seg: number, col: RGBA, r1 = r0, cap = true) {
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+      const p = (a: number, r: number, y: number): [number, number, number] => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+      this.quad(p(a1, r0, y0), p(a0, r0, y0), p(a0, r1, y0 + h), p(a1, r1, y0 + h), col);
+      if (cap && r1 > 0.001) this.poly([[x, y0 + h, z], p(a0, r1, y0 + h), p(a1, r1, y0 + h)].reverse() as [number, number, number][], col);
+    }
+    return this;
+  }
+  /** Kuppel (Halbkugel, optional zwiebelförmig) */
+  dome(x: number, y0: number, z: number, r: number, col: RGBA, seg = 10, rings = 5, onion = 0) {
+    const pt = (i: number, j: number): [number, number, number] => {
+      const a = i / seg * Math.PI * 2, t = j / rings, phi = t * Math.PI / 2;
+      let rr = Math.cos(phi) * r * (1 + onion * Math.sin(t * Math.PI) * 0.35), yy = Math.sin(phi) * r * (1 + onion * 0.6);
+      if (j === rings) { rr = 0; }
+      return [x + Math.cos(a) * rr, y0 + yy, z + Math.sin(a) * rr];
+    };
+    for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
+      const c2 = shade(col, 0.9 + 0.2 * (j / rings));
+      if (j === rings - 1) this.poly([pt(i + 1, j), pt(i, j), pt(i, j + 1)], c2);
+      else this.quad(pt(i + 1, j), pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), c2);
+    }
+    if (onion) this.cyl(x, y0 + r * (1 + onion * 0.6), z, r * 0.06, r * 0.5, 4, hex('#ffd36b'), 0.01);
+    return this;
+  }
+  /** Kugel (für Baumkronen, Laternen) */
+  sphere(x: number, y: number, z: number, r: number, col: RGBA, seg = 7, rings = 5, sy = 1) {
+    const pt = (i: number, j: number): [number, number, number] => { const a = i / seg * Math.PI * 2, p = j / rings * Math.PI - Math.PI / 2; return [x + Math.cos(a) * Math.cos(p) * r, y + Math.sin(p) * r * sy, z + Math.sin(a) * Math.cos(p) * r]; };
+    for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
+      const c2 = shade(col, 0.88 + 0.22 * (j / rings));
+      if (j === 0) this.poly([pt(i, j + 1), pt(i + 1, j + 1), pt(i, j)], c2);
+      else if (j === rings - 1) this.poly([pt(i + 1, j), pt(i, j), pt(i, j + 1)], c2);
+      else this.quad(pt(i + 1, j), pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), c2);
+    }
+    return this;
+  }
+  /** Bogenfenster/-tor als dunkle Fläche vor einer Wand (Richtung +z der aktuellen Drehung) */
+  arch(x: number, y0: number, z: number, w: number, h: number, col: RGBA, seg = 6) {
+    const r = w / 2, yb = y0 + h - r;
+    this.quad([x - r, y0, z], [x + r, y0, z], [x + r, yb, z], [x - r, yb, z], col);
+    for (let i = 0; i < seg; i++) {
+      const a0 = Math.PI * i / seg, a1 = Math.PI * (i + 1) / seg;
+      this.poly([[x, yb, z], [x + Math.cos(a0) * r, yb + Math.sin(a0) * r, z], [x + Math.cos(a1) * r, yb + Math.sin(a1) * r, z]], col);
+    }
+    return this;
+  }
+
+  build(name: string, scene: Scene): Mesh {
+    const m = new Mesh(name, scene), vd = new VertexData();
+    vd.positions = this.pos; vd.normals = this.nrm; vd.colors = this.col; vd.indices = this.idx;
+    vd.applyToMesh(m, false);
+    return m;
+  }
+}
