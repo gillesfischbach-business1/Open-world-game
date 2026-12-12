@@ -744,6 +744,174 @@
    "Wann s du do bass, fillt sech Belval méi sécher un.",
    "Wenn du da bist, fühlt sich Belval sicherer an.",
    "r:senior,p:schei"
+  ],
+  [
+   "car",
+   "Hee! Pass dach op!",
+   "He! Pass doch auf!",
+   ""
+  ],
+  [
+   "car",
+   "Bass du wahnsinneg?!",
+   "Bist du wahnsinnig?!",
+   ""
+  ],
+  [
+   "car",
+   "Fuer méi lues, du Raser!",
+   "Fahr langsamer, du Raser!",
+   ""
+  ],
+  [
+   "car",
+   "Dat war knapp…",
+   "Das war knapp…",
+   ""
+  ],
+  [
+   "car",
+   "Ma hallo! Dat hei ass en Trottoir!",
+   "Na hallo! Das hier ist ein Gehweg!",
+   ""
+  ],
+  [
+   "car",
+   "Meng Nerven…",
+   "Meine Nerven…",
+   "p:schei,p:dreemeg"
+  ],
+  [
+   "car",
+   "Ech hunn deng Nummerplack gesinn!",
+   "Ich habe dein Nummernschild gesehen!",
+   "p:grummeleg"
+  ],
+  [
+   "car",
+   "Mama! Dee Auto!",
+   "Mama! Das Auto!",
+   "r:kid"
+  ],
+  [
+   "film",
+   "Dat muss ech filmen!",
+   "Das muss ich filmen!",
+   ""
+  ],
+  [
+   "film",
+   "Dat geet viral!",
+   "Das geht viral!",
+   "r:student,p:nerd"
+  ],
+  [
+   "film",
+   "Huet een dat op Video?",
+   "Hat das jemand auf Video?",
+   ""
+  ],
+  [
+   "film",
+   "Wat ass do lass?",
+   "Was ist da los?",
+   ""
+  ],
+  [
+   "film",
+   "Dat schécken ech menger Schwëster.",
+   "Das schicke ich meiner Schwester.",
+   "p:gespreicheg"
+  ],
+  [
+   "police",
+   "Do ass d'Police!",
+   "Da ist die Polizei!",
+   ""
+  ],
+  [
+   "police",
+   "Wat huet deen dann ugestallt?",
+   "Was hat der denn angestellt?",
+   ""
+  ],
+  [
+   "police",
+   "Sou vill Police zu Belval? Dat ass nei.",
+   "So viel Polizei in Belval? Das ist neu.",
+   "p:grummeleg,p:dreemeg"
+  ],
+  [
+   "kidsee",
+   "Kuck, de Blëtz!",
+   "Schau, der Blëtz!",
+   ""
+  ],
+  [
+   "kidsee",
+   "Blëtz! Maach e Blëtz!",
+   "Blëtz! Mach einen Blitz!",
+   ""
+  ],
+  [
+   "kidsee",
+   "Mama, de Léiw ass hei!",
+   "Mama, der Löwe ist hier!",
+   ""
+  ],
+  [
+   "kidsee",
+   "Ech wëll och e Superheld ginn!",
+   "Ich will auch ein Superheld werden!",
+   ""
+  ],
+  [
+   "pardon",
+   "Pardon!",
+   "Entschuldigung!",
+   ""
+  ],
+  [
+   "pardon",
+   "Ups, entschëllegt.",
+   "Ups, Entschuldigung.",
+   ""
+  ],
+  [
+   "pardon",
+   "No Iech!",
+   "Nach Ihnen!",
+   "r:senior,r:commuter,r:worker"
+  ],
+  [
+   "pardon",
+   "Du stees mer am Wee, Léiw.",
+   "Du stehst mir im Weg, Löwe.",
+   "p:grummeleg"
+  ],
+  [
+   "join",
+   "Wat gëtt et Neies?",
+   "Was gibt es Neues?",
+   ""
+  ],
+  [
+   "join",
+   "Ech hunn alles héieren!",
+   "Ich habe alles gehört!",
+   "p:gespreicheg"
+  ],
+  [
+   "join",
+   "Moien zesummen!",
+   "Hallo zusammen!",
+   ""
+  ],
+  [
+   "join",
+   "Schwätzt dir iwwer mech?",
+   "Redet ihr über mich?",
+   "p:schei,p:grummeleg"
   ]
  ],
  "intro": {

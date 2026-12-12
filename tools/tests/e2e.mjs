@@ -100,6 +100,10 @@ try {
     await new Promise(r => setTimeout(r, 4000)); return Math.max(...cs.map((c, i) => c.pos.subtract(a[i]).length()));
   });
   check('Verkehr: Autos fahren', carMove > 0.2, `weitestes Auto ${carMove.toFixed(2)} m in 4 s`);
+  // Fahrzeugvielfalt: 15 zivile Bauformen + Sonderfahrzeuge, auf der Straße gemischt
+  const fleet = await A.page.evaluate(() => { const T = window.__letz.traffic; return { vorlagen: T.tpl.size, aufStrasse: new Set(T.cars.map(c => c.model)).size }; });
+  check('Autos: mindestens 15 zivile Modelle + Sonderfahrzeuge', fleet.vorlagen >= 20, `${fleet.vorlagen} Vorlagen`);
+  check('Autos: gemischter Verkehr', fleet.aufStrasse >= 6, `${fleet.aufStrasse} verschiedene Modelle unterwegs`);
 
   // Ampeln schalten (Zeit vorspulen)
   const sig = await A.page.evaluate(() => {
@@ -123,6 +127,24 @@ try {
   const c1 = await C.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.z]; });
   const moved = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]);
   check('Steuerung: W bewegt Blëtz', moved > 1, `${moved.toFixed(1)} m in 8 s (bei ${mv.toFixed(1)} Bildern/s Software-Grafik)`);
+  // Menschlichkeit: Passanten schauen Blëtz an und springen vor rasenden Autos zur Seite
+  const npc = await C.page.evaluate(async () => {
+    const L = window.__letz, ppl = L.people, P = L.player, V = P.position.constructor, wait = ms => new Promise(r => setTimeout(r, ms));
+    const near = () => ppl.list.filter(x => x.root.isEnabled() && !x.frozen && x.state === 'walk').sort((a, b) => a.pos.subtract(P.position).length() - b.pos.subtract(P.position).length());
+    const q = near()[0]; if (!q) return { fehler: 'kein Mensch in der Nähe' };
+    q.state = 'idle'; q.t = 60; q.idleClip = 'idle'; let look = 0;
+    for (const side of [1, -1]) {
+      const at = q.pos.add(new V(Math.cos(q.yaw), 0, -Math.sin(q.yaw)).scale(2.4 * side)).add(new V(Math.sin(q.yaw), 0, Math.cos(q.yaw)).scale(1.2));
+      P.ctrl.setPosition(new V(at.x, at.y + 1.2, at.z)); await wait(2000); look = q.look; if (Math.abs(look) > 0.3) break;
+    }
+    const bones = ppl.lookSaved.size;
+    const w = near().find(x => x !== q), c = L.traffic.cars.find(x => x.kind === 'traffic'); if (!w || !c) return { look, bones, fehler: 'kein Auto/Mensch' };
+    const yaw = w.yaw + Math.PI, start = w.pos.add(new V(Math.sin(w.yaw), 0, Math.cos(w.yaw)).scale(9)), off0 = w.off, st = new Set();
+    for (let i = 0; i < 40; i++) { c.kind = 'parked'; c.pos.copyFrom(start.add(new V(Math.sin(yaw), 0, Math.cos(yaw)).scale(i * 0.35))); c.yaw = yaw; c.speed = 12; c.sync(0); await wait(50); st.add(w.state); }
+    q.t = 0; return { look, bones, dodge: st.has('dodge'), off: w.off - off0 };
+  });
+  check('Menschen: drehen den Kopf zu Blëtz', Math.abs(npc.look ?? 0) > 0.3 && npc.bones > 0, npc.fehler ?? `Blickwinkel ${(npc.look ?? 0).toFixed(2)} rad, ${npc.bones} Knochen gedreht`);
+  check('Menschen: springen vor Auto zur Seite', !!npc.dodge && Math.abs(npc.off ?? 0) > 1, npc.fehler ?? `Ausweichen ${(npc.off ?? 0).toFixed(1)} m`);
   check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));
   await C.ctx.close();
 

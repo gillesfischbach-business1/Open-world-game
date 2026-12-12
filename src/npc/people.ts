@@ -1,4 +1,4 @@
-import { Quaternion, Vector3, MeshBuilder, PBRMaterial, Color3, type AnimationGroup, type Scene, type TransformNode, type AbstractMesh, type Mesh, type Node } from '@babylonjs/core';
+import { Quaternion, Vector3, Matrix, MeshBuilder, PBRMaterial, Color3, type AnimationGroup, type Scene, type TransformNode, type AbstractMesh, type Mesh, type Node } from '@babylonjs/core';
 import { Dogs } from './dogs';
 import type { Network, Path, Sample } from '../world/network';
 import type { Dialogue, Who } from '../game/dialogue';
@@ -7,7 +7,9 @@ import { rng } from '../world/data';
 import { seats, type Seat } from '../world/props';
 import { HumanLibrary, AVATARS, CLIP_SPEED, type Clip, type AvatarDef, type Human } from './humans';
 
-export type State = 'walk' | 'idle' | 'phone' | 'coffee' | 'paper' | 'talk' | 'flee' | 'down' | 'up' | 'chat' | 'sit';
+export type State = 'walk' | 'idle' | 'phone' | 'coffee' | 'paper' | 'talk' | 'flee' | 'down' | 'up' | 'chat' | 'sit' | 'dodge' | 'film' | 'fan';
+/** Fahrzeug, auf das Menschen reagieren (Verkehr, Polizei, Blëtz am Steuer) */
+export interface Mover { pos: Vector3; speed: number; yaw: number; kind?: string; }
 type Role = 'walker' | 'commuter' | 'jogger' | 'kid' | 'sitter';
 
 /** Blickrichtung der Rocketbox-Modelle relativ zu +z (im Spiel geprüft) */
@@ -16,7 +18,8 @@ const FACING = 0;
 /** Ein Mensch in Belval: läuft, joggt, sitzt im Café, plaudert, schaut aufs Handy, reagiert auf Blëtz. */
 export class Person {
   state: State = 'walk'; t = 0; speed = 1.3; yaw = 0; pos = new Vector3(); met = 0; shocked = 0; bark = 0; mood = 0;
-  partner: Person | null = null; fleeFrom = new Vector3(); seat: Seat | null = null; tilt = 0; private cur: Clip | '' = ''; gait: Clip = 'walk'; idleClip: Clip = 'idle'; prop: Mesh | null = null; hasDog = false;
+  partner: Person | null = null; fleeFrom = new Vector3(); seat: Seat | null = null; tilt = 0;
+  /** Kopfdrehung (Bogenmaß, relativ zum Körper), Blickziel, seitliches Ausweichen (m) */ look = 0; lookAt: Vector3 | null = null; off = 0; offWant = 0; react = 0; joined = false; private cur: Clip | '' = ''; gait: Clip = 'walk'; idleClip: Clip = 'idle'; prop: Mesh | null = null; hasDog = false;
   constructor(public who: Who, public female: boolean, public role: Role, public h: Human,
     public path: Path, public s: number, public dir: 1 | -1, public side: number) {}
   get root(): TransformNode { return this.h.root; }
@@ -46,6 +49,35 @@ export class People {
     this.lib = new HumanLibrary(scene); this.dogs = new Dogs(scene);
     this.cupMat = new PBRMaterial('becher', scene); this.cupMat.albedoColor = new Color3(0.93, 0.9, 0.84); this.cupMat.metallic = 0; this.cupMat.roughness = 0.5;
     this.paperMat = new PBRMaterial('zeitung', scene); this.paperMat.albedoColor = new Color3(0.86, 0.85, 0.8); this.paperMat.metallic = 0; this.paperMat.roughness = 0.9; this.paperMat.backFaceCulling = false;
+    // Kopf zum Blickziel drehen: vor der Animation alte Drehung zurücksetzen, danach die Drehung aufsetzen
+    scene.onBeforeAnimationsObservable.add(() => { for (const [n, q] of this.lookSaved) n.rotationQuaternion?.copyFrom(q); this.lookSaved.clear(); });
+    scene.onAfterAnimationsObservable.add(() => this.applyLooks());
+  }
+  private lookSaved = new Map<TransformNode, Quaternion>(); private lookBones = new Map<Person, TransformNode[]>();
+  private mA = new Matrix(); private mB = new Matrix(); private mR = new Matrix(); private mT = new Matrix(); private qT = new Quaternion(); private vT = new Vector3();
+  /** Rumpf (20 %), Hals (30 %) und Kopf (50 %) in Weltkoordinaten um die Hochachse drehen – wirkt wie echtes Hinschauen */
+  private applyLooks() {
+    for (const p of this.list) {
+      if (Math.abs(p.look) < 0.02 || p.frozen || !p.root.isEnabled() || p.tilt > 0.05) continue;
+      let bones = this.lookBones.get(p);
+      if (!bones) { bones = [/^Bip_Spine2$/, /^Bip_Neck$/, /^Bip_Head$/].map(re => this.bone(p, re)).filter((b): b is TransformNode => !!b && !!b.rotationQuaternion); this.lookBones.set(p, bones); }
+      if (bones.length < 2) continue;
+      // Weltmatrizen der Kette frisch berechnen (Wurzel → Kopf)
+      const chain: TransformNode[] = []; for (let n: Node | null = bones[bones.length - 1]; n; n = n.parent) chain.push(n as TransformNode);
+      for (let i = chain.length - 1; i >= 0; i--) chain[i].computeWorldMatrix(true);
+      const share = bones.length === 3 ? [0.2, 0.3, 0.5] : [0.4, 0.6];
+      bones.forEach((b, i) => {
+        const par = b.parent as TransformNode | null; if (!par) return;
+        if (!this.lookSaved.has(b)) this.lookSaved.set(b, b.rotationQuaternion!.clone());
+        const W = b.computeWorldMatrix(true); W.getTranslationToRef(this.vT);
+        // W' = W · T(-p) · Ry · T(p);  lokal = W' · P⁻¹
+        Matrix.TranslationToRef(-this.vT.x, -this.vT.y, -this.vT.z, this.mA); Matrix.RotationYToRef(p.look * share[i], this.mR);
+        this.mA.multiplyToRef(this.mR, this.mB); Matrix.TranslationToRef(this.vT.x, this.vT.y, this.vT.z, this.mA); this.mB.multiplyToRef(this.mA, this.mR);
+        W.multiplyToRef(this.mR, this.mA); par.getWorldMatrix().invertToRef(this.mT); this.mA.multiplyToRef(this.mT, this.mB);
+        this.mB.decompose(undefined, this.qT, undefined); b.rotationQuaternion!.copyFrom(this.qT); b.computeWorldMatrix(true);
+        for (const c of b.getChildTransformNodes(true)) c.computeWorldMatrix(true);
+      });
+    }
   }
   /** erst eine kleine, gemischte Auswahl laden (schneller Start), den Rest später mit loadRest() */
   async load(onProgress?: (f: number) => void) {
@@ -107,9 +139,9 @@ export class People {
   }
 
   private sideFor(q: Path) { return q.foot ? (this.r() - 0.5) * 0.8 : (q.hw + 1.2) * (this.r() < 0.5 ? 1 : -1); }
-  private place(p: Person, dt: number) {
-    const q = this.net.sample(p.path, p.s, p.dir, p.side * p.dir, this.smp);
-    p.pos.set(q.x, q.y + 0.1, q.z); this.turn(p, Math.atan2(q.dx, q.dz), dt);
+  private place(p: Person, dt: number, face = true) {
+    const q = this.net.sample(p.path, p.s, p.dir, (p.side + p.off) * p.dir, this.smp);
+    p.pos.set(q.x, q.y + 0.1, q.z); if (face) this.turn(p, Math.atan2(q.dx, q.dz), dt);
   }
   private turn(p: Person, want: number, dt: number) {
     let d = want - p.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; p.yaw += d * Math.min(1, dt * 5);
@@ -178,14 +210,65 @@ export class People {
       if (q.partner) q.partner = null;
       if (q.seat) { q.seat.taken = false; q.seat = null; }
       if (q.prop) q.prop.setEnabled(false);
-      q.state = 'flee'; q.t = 5 + this.r() * 3; q.fleeFrom.copyFrom(from);
+      q.fleeFrom.copyFrom(from);
+      // wie in modernen Stadtspielen: einige Schaulustige in sicherem Abstand zücken das Handy und filmen
+      if (Vector3.Distance(q.pos, from) > 9 && q.role !== 'kid' && this.r() < 0.35) {
+        q.state = 'film'; q.t = 4 + this.r() * 4; q.lookAt = from.clone();
+        if (this.barkClock <= 0 && this.r() < 0.6) { this.bubbles.say(q, this.dlg.line('film', q.who, 12), () => q.head(), 2.8); this.barkClock = 1.5; }
+        continue;
+      }
+      q.state = 'flee'; q.t = 5 + this.r() * 3;
       const ahead = this.net.sample(q.path, q.s + q.dir * 3, q.dir, q.side * q.dir, { x: 0, y: 0, z: 0, dx: 0, dz: 0 });
       if (Math.hypot(ahead.x - from.x, ahead.z - from.z) < Vector3.Distance(q.pos, from)) q.dir = (q.dir === 1 ? -1 : 1);
     }
   }
 
-  update(dt: number, player: Vector3, hour: number, heat: number) {
+  /** Ausweichrichtung: Vorzeichen von off, das p von Punkt x/z wegbewegt (oder nach rechts, wenn away fehlt) */
+  private offSign(p: Person, ax: number, az: number, right = false) {
+    const a = this.net.sample(p.path, p.s, p.dir, (p.side + p.off + 0.5) * p.dir, { x: 0, y: 0, z: 0, dx: 0, dz: 0 });
+    const b = this.net.sample(p.path, p.s, p.dir, (p.side + p.off - 0.5) * p.dir, { x: 0, y: 0, z: 0, dx: 0, dz: 0 });
+    if (right) { const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); return (a.x - b.x) * rx + (a.z - b.z) * rz >= 0 ? 1 : -1; }
+    return Math.hypot(a.x - ax, a.z - az) >= Math.hypot(b.x - ax, b.z - az) ? 1 : -1;
+  }
+  /** Gleich ansprechbar? (nicht gerade gestoßen, nicht im Gespräch mit Blëtz) */
+  private calm(p: Person) { return p.state === 'walk' || p.state === 'idle' || p.state === 'phone' || p.state === 'coffee' || p.state === 'paper' || p.state === 'sit' || p.state === 'chat'; }
+  private shout(p: Person, cat: string, hour: number, secs = 2.6) {
+    if (p.bark > 0 || this.barkClock > 0) return; this.bubbles.say(p, this.dlg.line(cat, p.who, hour), () => p.head(), secs); p.bark = 12; this.barkClock = 1.6;
+  }
+  /** Reaktion auf schnelle oder nahe Fahrzeuge: zur Seite springen, erschrecken, Polizei anschauen */
+  private reactToCars(p: Person, movers: Mover[], hour: number, heat: number) {
+    for (const c of movers) {
+      const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, d = Math.hypot(dx, dz); if (d > 22) continue;
+      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), v = Math.abs(c.speed), sg = Math.sign(c.speed) || 1;
+      const along = (dx * fx + dz * fz) * sg, lateral = Math.abs(dx * fz - dz * fx);
+      // kommt direkt auf mich zu (Gehweg, Platz): zur Seite springen und schimpfen
+      if (v > 4 && along > 0 && along < 3 + v * 0.7 && lateral < 2.0 && p.state !== 'sit') {
+        if (p.state !== 'dodge') {
+          if (p.partner) { p.partner.partner = null; p.partner = null; }
+          if (p.prop) p.prop.setEnabled(false);
+          p.state = 'dodge'; p.t = 0.8; p.react = 2.2; p.lookAt = c.pos.clone();
+          p.offWant = Math.max(-2.6, Math.min(2.6, p.off + this.offSign(p, c.pos.x + fx * 4, c.pos.z + fz * 4) * 2.2));
+        }
+        return;
+      }
+      // fährt knapp und schnell vorbei: zusammenzucken, hinterherschauen, schimpfen
+      if (v > 9 && d < 4.5 && p.react <= 0 && this.calm(p)) {
+        p.react = 3; p.lookAt = c.pos.clone();
+        if (p.state !== 'sit' && p.state !== 'chat') { p.state = 'idle'; p.t = 1.6; p.idleClip = 'shake'; }
+        if (this.r() < 0.6) this.shout(p, 'car', hour);
+        return;
+      }
+      // Polizei mit Blaulicht: stehen bleiben und schauen
+      if (c.kind === 'police' && heat >= 2 && d < 20 && p.react <= 0 && p.state === 'walk' && this.r() < 0.02) {
+        p.react = 6; p.lookAt = c.pos.clone(); p.state = 'idle'; p.t = 2.5 + this.r() * 2; p.idleClip = 'look'; if (this.r() < 0.4) this.shout(p, 'police', hour);
+      }
+    }
+  }
+
+  update(dt: number, player: Vector3, hour: number, heat: number, cars: Mover[] = []) {
     this.chatClock -= dt; this.barkClock -= dt;
+    const movers = cars.filter(c => Math.abs(c.speed) > 3 && Math.abs(c.pos.x - player.x) < 70 && Math.abs(c.pos.z - player.z) < 70);
+    const nearby = this.list.filter(p => p.root.isEnabled() && Math.abs(p.pos.x - player.x) < 40 && Math.abs(p.pos.z - player.z) < 40);
     for (let idx = 0; idx < this.list.length; idx++) {
       const p = this.list[idx];
       const d = Vector3.Distance(p.pos, player);
@@ -197,11 +280,40 @@ export class People {
       }
       const vis = d < this.viewDist && idx < this.maxActive; p.setVisible(vis); if (!vis) continue;
       p.setFrozen(d > this.animDist);
-      p.t -= dt; p.bark -= dt;
+      p.t -= dt; p.bark -= dt; p.react -= dt;
+      if (d < 40 && movers.length) this.reactToCars(p, movers, hour, heat);
+      // Ausweich-Versatz langsam zurück auf die normale Laufspur
+      if (p.state !== 'dodge') p.offWant *= Math.max(0, 1 - dt * 0.35);
+      p.off += (p.offWant - p.off) * Math.min(1, dt * (p.state === 'dodge' ? 7 : 1.5));
+      // Blickziel: Gesprächspartner, Ereignis, sonst Blëtz in der Nähe (wie man jemandem nachschaut)
+      let tgt: Vector3 | null = null, lw = 1;
+      if ((p.state === 'chat' || p.state === 'talk') && p.partner) tgt = p.partner.head();
+      else if (p.lookAt && (p.react > 0 || p.state === 'film' || p.state === 'dodge')) tgt = p.lookAt;
+      else if (d < 9 && p.state !== 'flee' && p.state !== 'down' && p.state !== 'up') { tgt = player; lw = p.state === 'phone' ? 0.45 : 1; }
+      let want = 0;
+      if (tgt) { want = Math.atan2(tgt.x - p.pos.x, tgt.z - p.pos.z) - p.yaw; while (want > Math.PI) want -= 2 * Math.PI; while (want < -Math.PI) want += 2 * Math.PI; want = Math.abs(want) > 2.0 ? 0 : Math.max(-1.25, Math.min(1.25, want)) * lw; }
+      p.look += (want - p.look) * Math.min(1, dt * 4);
+      if (p.react <= 0 && p.state !== 'film' && p.state !== 'dodge') p.lookAt = null;
       const gaitRatio = (v: number) => v / (CLIP_SPEED[p.gait] ?? 1.3);
       switch (p.state) {
-        case 'walk':
-          this.advance(p, p.speed, dt); p.play(p.gait, true, gaitRatio(p.speed));
+        case 'walk': {
+          // Platz machen: entgegenkommende Fußgänger und Blëtz rechts umgehen (statt durcheinander durchzulaufen)
+          const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+          let block: Vector3 | null = null, slow = 1;
+          if (d < 2.2 && (player.x - p.pos.x) * fx + (player.z - p.pos.z) * fz > 0.2) block = player;
+          else for (const o of nearby) {
+            if (o === p || o.state === 'sit') continue; const ox = o.pos.x - p.pos.x, oz = o.pos.z - p.pos.z; if (Math.abs(ox) > 1.8 || Math.abs(oz) > 1.8) continue;
+            const ahead = ox * fx + oz * fz, lat = Math.abs(ox * fz - oz * fx); if (ahead > 0.2 && ahead < 1.7 && lat < 0.65) { block = o.pos; if (o.state !== 'walk' || Math.cos(o.yaw - p.yaw) > 0.5) slow = 0.55; break; }
+          }
+          if (block && Math.abs(p.offWant - p.off) < 0.3 && Math.abs(p.offWant) < 1.2) {
+            p.offWant = p.off + this.offSign(p, 0, 0, true) * 0.75;
+            if (block === player && this.r() < 0.25) this.shout(p, 'pardon', hour, 2);
+          }
+          this.advance(p, p.speed * slow, dt); p.play(p.gait, true, gaitRatio(p.speed * slow));
+          // Kinder entdecken Blëtz: stehen bleiben, jubeln, zeigen
+          if (p.role === 'kid' && d < 10 && d > 2 && !p.shocked && heat < 2 && p.react <= 0 && this.r() < dt * 0.6) {
+            p.state = 'fan'; p.t = 3; p.react = 20; this.shout(p, 'kidsee', hour); break;
+          }
           if (p.t > 0 && this.r() < dt * 0.05) {
             if (p.role === 'commuter' && this.r() < 0.6) { p.state = 'phone'; p.t = 4 + this.r() * 6; }
             else if (p.role === 'walker' && !p.hasDog && p.h.anims.drink && this.r() < 0.3) { p.state = this.r() < 0.55 ? 'coffee' : 'paper'; p.t = 6 + this.r() * 8; }
@@ -213,9 +325,24 @@ export class People {
             if (cat === 'greet' || cat === 'cute') { p.state = 'idle'; p.t = 2.4; p.idleClip = 'idle'; p.play('wave', false); }
           }
           break;
+        }
+        case 'dodge':
+          // Sprung zur Seite (Versatz wird oben schnell angefahren), kurz weiterrennen, dann schimpfen
+          this.place(p, dt, false); p.play('run', true, 1);
+          if (p.t <= 0) { p.state = 'idle'; p.t = 1.8; p.idleClip = 'shake'; this.shout(p, 'car', hour, 3); }
+          break;
+        case 'film':
+          // Handy hoch, zum Geschehen drehen
+          p.play('phone'); if (p.lookAt) this.turn(p, Math.atan2(p.lookAt.x - p.pos.x, p.lookAt.z - p.pos.z), dt * 0.6);
+          if (p.t <= 0) { p.state = 'walk'; p.t = 5; p.lookAt = null; }
+          break;
+        case 'fan':
+          p.play('cheer'); this.turn(p, Math.atan2(player.x - p.pos.x, player.z - p.pos.z), dt);
+          if (p.t <= 0 || d > 14) { p.state = 'walk'; p.t = 4; }
+          break;
         case 'idle':
           if (!p.h.anims.wave?.isPlaying) p.play(p.idleClip);
-          this.place(p, dt); if (p.t <= 0) { p.state = 'walk'; p.t = 3; }
+          if (p.lookAt && p.react > 0) { this.place(p, dt, false); this.turn(p, Math.atan2(p.lookAt.x - p.pos.x, p.lookAt.z - p.pos.z), dt * 1.5); } else this.place(p, dt); if (p.t <= 0) { p.state = 'walk'; p.t = 3; }
           break;
         case 'phone':
           p.play('phone'); if (p.t <= 0) { p.state = 'walk'; p.t = 5; }
@@ -231,7 +358,7 @@ export class People {
         case 'chat':
           p.play(p.t % 4 < 2.4 ? 'talk' : 'idle');
           if (p.partner) this.turn(p, Math.atan2(p.partner.pos.x - p.pos.x, p.partner.pos.z - p.pos.z), dt);
-          if (p.t <= 0) { p.state = 'walk'; p.t = 4; if (p.partner) p.partner.partner = null; p.partner = null; }
+          if (p.t <= 0) { p.state = 'walk'; p.t = 4; if (p.partner && !p.joined && p.partner.partner === p) p.partner.partner = null; p.partner = null; p.joined = false; }
           break;
         case 'sit':
           p.play(p.seat?.kind === 'cafe' ? 'sitTable' : 'sitBench');
@@ -262,6 +389,14 @@ export class People {
         a.state = b.state = 'chat'; a.t = b.t = 7 + this.r() * 3; a.partner = b; b.partner = a;
         const c = this.dlg.convo();
         c.forEach((l, k) => setTimeout(() => { const who = k % 2 ? b : a; if (who.state === 'chat') this.bubbles.say(who, l, () => who.head(), 2.6); }, k * 2300));
+      }
+      // Dritte gesellen sich dazu (kleine Gruppen statt nur Paare)
+      for (const c of near) {
+        if (c.state !== 'walk' || this.r() > 0.25) continue;
+        const g = this.list.find(o => o.state === 'chat' && o.partner && !o.joined && !o.partner.joined && o.t > 4 && Vector3.Distance(o.pos, c.pos) < 3);
+        if (!g) continue;
+        c.state = 'chat'; c.t = g.t; c.partner = g; c.joined = true;
+        setTimeout(() => { if (c.state === 'chat') this.bubbles.say(c, this.dlg.line('join', c.who, 12), () => c.head(), 2.4); }, 600);
       }
     }
   }

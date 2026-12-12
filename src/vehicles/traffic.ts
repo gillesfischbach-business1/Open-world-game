@@ -3,9 +3,9 @@ import '@babylonjs/loaders/glTF';
 import type { Network, Path, Sample } from '../world/network';
 import { rng } from '../world/data';
 import { Rays } from '../core/ray';
-import { buildCarTemplates, paint, paintCount } from './carmodels';
+import { buildCarTemplates, paint, pickPaint, wheelRadius, CIVIL_MODELS, FIXED_PAINT } from './carmodels';
 
-const CIVIL: Array<[string, number]> = [['sedan', 5], ['hatchback-sports', 3], ['suv', 3], ['suv-luxury', 2], ['sedan-sports', 1], ['taxi', 2], ['van', 2], ['delivery', 2], ['truck', 1], ['garbage-truck', 0.5], ['ambulance', 0.3]];
+const CIVIL = CIVIL_MODELS;
 const SCALE = 1.75;
 export type Kind = 'traffic' | 'parked' | 'player' | 'police';
 
@@ -31,7 +31,8 @@ export interface DriveInput { throttle: number; steer: number; }
  * Blëtz kann jedes Auto nehmen (E) und frei fahren; Polizei verfolgt ihn, wenn er gesucht wird.
  */
 export class Traffic {
-  cars: Car[] = []; police: Car[] = []; private tpl = new Map<string, AssetContainer>(); private r = rng(4242);
+  cars: Car[] = []; police: Car[] = [];
+  /** alle Fahrzeuge (für Reaktionen der Passanten) */ get all(): Car[] { return this.police.length ? this.cars.concat(this.police) : this.cars; } private tpl = new Map<string, AssetContainer>(); private r = rng(4242);
   private smp: Sample = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }; private siren: PointLight; private rays: Rays; private sirenT = 0;
   /** vom Leistungs-Manager gesteuert */ viewDist = 320;
   onHitPerson?: (pos: Vector3, speed: number) => void; onCrash?: (speed: number, other: Car | null) => void;
@@ -51,12 +52,12 @@ export class Traffic {
     const meshes = root.getChildMeshes(false); for (const m of meshes) { m.isPickable = true; m.receiveShadows = true; }
     // Räder, die selbst Meshes sind
     for (const m of meshes) if (m.name.startsWith('wheel') && !wheels.some(w => w.n === m)) wheels.push({ n: m, base: m.rotationQuaternion?.clone() ?? Quaternion.Identity(), front: m.name.includes('front') });
-    // Lackfarbe je Auto (Polizei, Taxi, Krankenwagen bleiben weiß)
-    if (!['police', 'taxi', 'ambulance'].includes(model)) { const pm = paint(this.scene, Math.floor(this.r() * paintCount)); for (const m of meshes) if (m.name === 'lack') m.material = pm; }
-    const c = new Car(model, root, meshes, wheels); c.wheelR = 0.34; for (const m of meshes) m.metadata = { car: c };
+    // Lackfarbe je Auto (Polizei, Taxi, Rettungs- und Müllwagen behalten ihre Farbe)
+    if (!FIXED_PAINT.has(model)) { const pm = paint(this.scene, pickPaint(this.r)); for (const m of meshes) if (m.name === 'lack') m.material = pm; }
+    const c = new Car(model, root, meshes, wheels); c.wheelR = wheelRadius(model); for (const m of meshes) m.metadata = { car: c };
     return c;
   }
-  private pickModel() { const tot = CIVIL.reduce((a, c) => a + c[1], 0); let x = this.r() * tot; for (const [n, w] of CIVIL) if ((x -= w) <= 0) return n; return 'sedan'; }
+  private pickModel() { const tot = CIVIL.reduce((a, c) => a + c[1], 0); let x = this.r() * tot; for (const [n, w] of CIVIL) if ((x -= w) <= 0) return n; return 'kompakt'; }
   private lane(c: Car) { return c.path.oneway ? 0 : c.path.hw * 0.48; }
   private putOnRoad(c: Car, px: number, pz: number, r0: number, r1: number) {
     const at = this.net.pick(px, pz, r0, r1, this.r, q => q.drive); if (!at) return false;

@@ -243,7 +243,7 @@ async function main() {
     const near = people.list.filter(p => p.root.isEnabled() && Vector3.DistanceSquared(p.pos, pos) < 3600).map(p => p.pos);
     const nd = hide.traffic ? 999 : traffic.update(dt, pos, car, car ? car.speed : player.speed, drive, near);
     if (car) { player.followCar(dt, car.pos, car.yaw, car.speed, input); sound.motor(car.speed); }
-    if (!hide.people) people.update(dt, pos, env.hour, heat());
+    if (!hide.people) people.update(dt, pos, env.hour, heat(), hide.traffic ? [] : traffic.all);
     zap.update(dt); bubbles.update();
 
     // Fahndung
