@@ -1,6 +1,7 @@
 import {
   AssetContainer, Mesh, VertexData, PBRMaterial, StandardMaterial, Color3, TransformNode, RawTexture, Texture, Constants, type Scene, type Material,
 } from '@babylonjs/core';
+import { luxAtlas } from '../world/luxatlas';
 
 /**
  * Eigene, realistisch proportionierte Autos aus Code: 15 zivile Bauformen, angelehnt an typische
@@ -461,7 +462,7 @@ function patch(g: MB, B: Body, f: (u: number, v: number) => Hit, nu: number, nv:
 /** Teilfläche [u0,u1]×[v0,v1] einer Kartenfunktion */
 const sub = (f: (u: number, v: number) => Hit, u0: number, u1: number, v0: number, v1: number) => (u: number, v: number) => f(lerp(u0, u1, u), lerp(v0, v1, v));
 
-interface Out { lack: MB; glas: MB; teile: MB; head: MB; tail: MB; }
+interface Out { lack: MB; glas: MB; teile: MB; head: MB; tail: MB; /** Luxemburger Kennzeichen (Atlas-Textur) */ kz?: MB; }
 
 /** Zellfarbe der Karosserie: 0 = Lack, 1 = Glas, 2 = Atlas mit Bereich/Farbe, null = keine Fläche */
 type Cls = { k: 0 | 1 } | { k: 2; r: number; c: C3 } | null;
@@ -570,15 +571,29 @@ function front(B: Body, o: Out) {
   if (F.skid) patch(o.teile, B, (u, v) => B.wrap(1, lerp(-0.42, 0.42, u), lerp(gF + 0.01, gF + 0.07, v)), 6, 1, 0.008, STAHL, [0.5, 0.51, 0.53], false);
   plate(B, o, 1, gF + F.plateY);
 }
-/** Kennzeichen: weiß mit blauem Rand, Fantasietext als dunkle Striche */
+/** Kennzeichen-Träger (dunkler Rahmen); das Luxemburger Schild selbst liegt als Atlas-Fläche davor (plateFace) */
 function plate(B: Body, o: Out, end: 1 | -1, y: number) {
-  const f = (u: number, v: number) => B.wrap(end, lerp(-0.26, 0.26, u), lerp(y - 0.056, y + 0.056, v));
-  patch(o.teile, B, f, 4, 1, 0.009, GLANZ, K.weiss, false);
-  const blue = end === 1 ? [0.92, 1] : [0, 0.08];
-  patch(o.teile, B, sub(f, blue[0], blue[1], 0, 1), 1, 1, 0.011, GLANZ, K.blau, false);
-  const t0 = end === 1 ? 0.12 : 0.17;
-  for (let k = 0; k < 6; k++) { if (k === 2) continue; const u = t0 + k * 0.12; patch(o.teile, B, sub(f, u, u + 0.08, 0.2, 0.8), 1, 1, 0.011, GLANZ, [0.05, 0.05, 0.06], false); }
+  const f = (u: number, v: number) => B.wrap(end, lerp(-0.27, 0.27, u), lerp(y - 0.062, y + 0.062, v));
+  patch(o.teile, B, f, 4, 1, 0.009, GLANZ, K.kunststoff, false);
+  if (o.kz) plateFace(o.kz, B, end, y);
 }
+/**
+ * Luxemburger Kennzeichen (520 × 110 mm, schwarz auf gelb): 5×2 Eckpunkte mit echten UV-Koordinaten in Zelle 0 des
+ * Lux-Atlas. Jedes Auto bekommt später eine eigene Nummer (vehicles/plates.ts verschiebt die UVs in eine andere Zelle).
+ */
+function plateFace(g: MB, B: Body, end: 1 | -1, y: number) {
+  const R = luxPlateCell; if (!R) return;
+  const nu = 4, id: number[] = [];
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= 1; j++) {
+    const u = i / nu, h = B.wrap(end, lerp(-0.26, 0.26, u), lerp(y - 0.055, y + 0.055, j)), o = 0.013;
+    const k = g.v(B.warp([h.p[0] + h.n[0] * o, h.p[1] + h.n[1] * o, h.p[2] + h.n[2] * o]), h.n, 0, WHITE);
+    const U = end === 1 ? u : 1 - u; // vorne liegt +X rechts vom Betrachter, hinten links
+    g.uv[k * 2] = lerp(R.u0, R.u1, U); g.uv[k * 2 + 1] = lerp(R.v0, R.v1, j);
+    id.push(k);
+  }
+  for (let i = 0; i < nu; i++) g.quad(id[i * 2], id[i * 2 + 2], id[i * 2 + 3], id[i * 2 + 1]);
+}
+let luxPlateCell: { u0: number; u1: number; v0: number; v1: number } | null = null;
 /** runde Fläche (Projektor, Nebellicht, Auspuff) auf der Kontur */
 function disc(g: MB, B: Body, end: 1 | -1, p: number, y: number, r: number, off: number, reg: number, col: C3, mirror: boolean) {
   patch(g, B, (u, v) => { const a = u * Math.PI * 2, h = B.wrap(end, p + Math.cos(a) * r * v, y + Math.sin(a) * r * v); return h; }, 10, 1, off, reg, col, mirror);
@@ -833,16 +848,18 @@ export const FIXED_PAINT = new Set(['police', 'taxi', 'ambulance', 'garbage-truc
 /** Vorlagen aller Typen als AssetContainer (wie geladene Modelle) */
 export function buildCarTemplates(scene: Scene, SCALE: number): Map<string, AssetContainer> {
   const M = mats(scene), out = new Map<string, AssetContainer>();
+  luxPlateCell = luxAtlas(scene).plates[0];
   type Extra = (o: Out, B: Body) => void;
   const make = (name: string, specName: string, extra?: Extra, lackMat: Material = M.paints[0]) => {
     const spec = SPECS[specName], c = new AssetContainer(scene);
     const root = new TransformNode('auto_' + name, scene), scaled = new TransformNode('masse', scene); scaled.parent = root; scaled.scaling.setAll(1 / SCALE);
     const add = (m: Mesh | null) => { if (!m) return; m.parent = scaled; c.meshes.push(m); };
-    const B = new Body(spec), o: Out = { lack: new MB(), glas: new MB(), teile: new MB(), head: new MB(), tail: new MB() };
+    const B = new Body(spec), o: Out = { lack: new MB(), glas: new MB(), teile: new MB(), head: new MB(), tail: new MB(), kz: new MB() };
     shell(B, o); front(B, o); rear(B, o); side(B, o); if (spec.bed) cabWindow(B, o);
     extra?.(o, B);
     add(o.lack.build('lack', scene, lackMat, false)); add(o.glas.build('glas', scene, M.glass, false)); add(o.teile.build('anbauteile', scene, M.parts, true));
     add(o.head.build('scheinwerfer', scene, M.head, false)); add(o.tail.build('ruecklicht', scene, M.tail, false));
+    add(o.kz!.build('kennzeichen', scene, luxAtlas(scene).mat, false));
     // Räder: Knoten pro Rad (Achse = X), darunter ein Mesh mit Reifen und Felge
     const tw = spec.tireW ?? 0.235, hw = spec.W / 2, wr = wheel(spec, false), wl = wheel(spec, true);
     for (const [fz, tag] of [[B.wz[0], 'front'], [B.wz[1], 'back']] as const) for (const [sx, side] of [[-1, 'left'], [1, 'right']] as const) {
