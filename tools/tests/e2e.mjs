@@ -1,7 +1,7 @@
 // Automatischer Gesamttest für Lëtz Adventures (Playwright, läuft ohne Grafikkarte mit SwiftShader).
 // Startet einen eigenen kleinen Webserver für dist/, lädt das Spiel in mehreren Lagen und prüft:
 //   Laden ohne Fehler · Welt vollständig · Thin-Instance-Viertel richtig verteilt · Eckpunkt-Budget Handy ·
-//   Steuerung bewegt Blëtz · Verkehr fährt · Ampeln schalten · Nachtlicht · Bildschirmfotos
+//   Steuerung bewegt Blëtz · Verkehr fährt · Ampeln schalten · Nachtlicht · Ton (Touch-Freischaltung, Klänge) · Bildschirmfotos
 // Aufruf: npm run build && node tools/tests/e2e.mjs [--out test-out]
 // Ergebnis: Tabelle in der Konsole, test-out/bericht.json, Bildschirmfotos; Exit-Code 1 bei Fehlern.
 // Bildraten sind ohne Grafikkarte bedeutungslos und werden nicht geprüft.
@@ -19,7 +19,7 @@ fs.mkdirSync(OUT, { recursive: true });
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('dist/ fehlt – zuerst npm run build'); process.exit(2); }
 
 // ---------- kleiner Webserver ----------
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.mp3': 'audio/mpeg' };
 const server = http.createServer((req, res) => {
   const f = path.normalize(path.join(DIST, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
   if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
@@ -40,7 +40,7 @@ async function shot(page, file) { // Bildschirmfoto ist Beleg, keine Prüfung: l
   catch (e) { notes.push(`Bildschirmfoto ${file} übersprungen (${e.message.split('\n')[0].slice(0, 80)})`); console.log('ℹ️ ' + notes.at(-1)); }
 }
 /** jeder Abschnitt für sich: ein Abbruch verhindert die übrigen Abschnitte nicht */
-async function section(name, fn) { try { await fn(); } catch (e) { check(`${name}: ohne Abbruch`, false, e.message.split('\n')[0]); } }
+async function section(name, fn) { if (process.env.NUR && !process.env.NUR.split(',').includes(name)) return; /* NUR=Ton → nur diesen Abschnitt */ try { await fn(); } catch (e) { check(`${name}: ohne Abbruch`, false, e.message.split('\n')[0]); } }
 async function open(query, ctxOpts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, ...ctxOpts });
   const page = await ctx.newPage(); const errors = [];
@@ -228,6 +228,57 @@ try {
   check('Handy: keine Fehler', M.errors.length === 0, M.errors.slice(0, 2).join(' | '));
   await shot(M.page, 'handy.png');
   await M.ctx.close();
+  });
+  // ===== 5) TON (Team Audio): Freischaltung per Touch, echte Klänge, Selbsttest ohne Lautsprecher =====
+  // Eigener Browser mit der strengen Autoplay-Regel echter Handys (Ton erst nach Nutzer-Aktivierung); danach sofort schließen.
+  await section('Ton', async () => {
+  const total = fs.readdirSync(path.join(DIST, 'audio')).filter(f => f.endsWith('.mp3')).reduce((a, f) => a + fs.statSync(path.join(DIST, 'audio', f)).size, 0);
+  check('Ton: Klangdateien < 8 MB', total > 0 && total < 8e6, `${(total / 1e6).toFixed(2)} MB`);
+  const strict = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+  try {
+    const ctx = await strict.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/130.0 Mobile Safari/537.36' });
+    const page = await ctx.newPage(), errors = [];
+    page.on('pageerror', e => errors.push('Seitenfehler: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error' && !IGNORE.test(m.text())) errors.push(m.text().slice(0, 200)); });
+    await page.goto(BASE + '?webgl'); await page.waitForFunction(() => window.__letz, null, { timeout: 240000, polling: 1000 });
+    const st = () => page.evaluate(() => window.__letz.sfx.stats());
+    const before = await st();
+    check('Ton: vor der ersten Berührung kein laufender Ton', before.state !== 'running', before.state);
+    // Tippen auf den Spielknopf SPRANG: der Knopf ruft preventDefault auf touchstart auf (kein click) – touchend/pointerup müssen reichen
+    const tapBtn = async sel => { const b = await page.$(sel); const bb = await b.boundingBox(); await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2); };
+    await tapBtn('.btns button.main');
+    const on = await page.waitForFunction(() => window.__letz.sfx.audio.state === 'running', null, { timeout: 10000, polling: 100 }).then(() => true).catch(() => false);
+    check('Ton: nach Tippen (Touch) läuft der AudioContext', on, (await st()).state);
+    // wie nach Tab-Wechsel/Anruf: Kontext angehalten → nächste Berührung setzt fort
+    await page.evaluate(() => window.__letz.sfx.audio.ctx.suspend());
+    await page.evaluate(() => document.querySelector('.intro button')?.click()); await page.waitForTimeout(300);
+    await tapBtn('.btns button.main');
+    const again = await page.waitForFunction(() => window.__letz.sfx.audio.state === 'running', null, { timeout: 10000, polling: 100 }).then(() => true).catch(() => false);
+    check('Ton: nach Unterbrechung setzt die nächste Berührung fort', again, (await st()).state);
+    await page.waitForFunction(() => window.__letz.sfx.stats().loaded >= 20, null, { timeout: 60000, polling: 500 }).catch(() => {});
+    // ZAP-Knopf: Blitz-Klang muss erklingen
+    await page.evaluate(() => { const L = window.__letz; L.sfx.audio.played.length = 0; });
+    await tapBtn('.btns button'); // erster Knopf = ZAP
+    await page.waitForTimeout(800);
+    const z = await st();
+    check('Ton: ZAP spielt Blitz-Klang', z.played.includes('blitz_zap'), z.played.join(', ') || 'nichts gespielt');
+    // Laufen: Schritte nach Untergrund (nach Bildern warten, nicht nach Sekunden)
+    await page.keyboard.down('KeyW');
+    await page.evaluate(() => new Promise(r => { let n = 0; const end = Date.now() + 45000; const f = () => (++n >= 60 || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }));
+    await page.keyboard.up('KeyW');
+    const w = await st();
+    check('Ton: Schritte beim Laufen', w.steps.steps > 0, `${w.steps.steps} Schritte, Untergrund ${w.surface}`);
+    const mx = await page.evaluate(async () => { const s = window.__letz.sfx.stats(); return { voices: s.voices, max: s.max }; });
+    check('Ton: Handy höchstens 12 gleichzeitige Klänge', mx.max === 12 && mx.voices <= 12, `${mx.voices} von ${mx.max}`);
+    // Selbsttest: OfflineAudioContext rendert Blitz/Donner und den Motor bei 2 und 22 m/s
+    const t = await page.evaluate(() => window.__letz.sfx.selfTest('klein'));
+    check('Ton: Pegel bei Blitz + Donner > -40 dBFS (Stille < -90)', t.blitz.db > -40 && t.stille.db < -90, `Blitz ${t.blitz.db} dB, Stille ${t.stille.db} dB`);
+    check('Ton: Motor reagiert auf Tempo (Drehzahl, Grundton steigt)', t.motorSchnell.rpm > t.motorLangsam.rpm * 1.5 && t.motorSchnell.grund > t.motorLangsam.grund * 1.4 && t.motorSchnell.db > -45,
+      `2 m/s: ${t.motorLangsam.rpm}/min, ${t.motorLangsam.grund} Hz, ${t.motorLangsam.db} dB · 22 m/s: ${t.motorSchnell.rpm}/min Gang ${t.motorSchnell.gear}, ${t.motorSchnell.grund} Hz, ${t.motorSchnell.db} dB`);
+    check('Ton: keine Fehler', errors.length === 0, errors.slice(0, 2).join(' | '));
+    await ctx.close();
+  } finally { await strict.close(); }
   });
 } finally {
   await browser.close(); server.close();
