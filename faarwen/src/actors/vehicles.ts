@@ -30,7 +30,7 @@ function carGeo(): Geo {
   return g;
 }
 
-export interface Car { x: number; y: number; z: number; yaw: number; speed: number; paint: [number, number, number]; pitch: number; roll: number; ai?: { road: number; seg: number; t: number; dir: 1 | -1 }; parked?: boolean; mine?: boolean; vc?: number }
+export interface Car { x: number; y: number; z: number; yaw: number; speed: number; paint: [number, number, number]; pitch: number; roll: number; ai?: { road: number; seg: number; t: number; dir: 1 | -1 }; parked?: boolean; mine?: boolean; vc?: number; st?: number }
 
 export class Vehicles {
   cars: Car[] = []; private mesh: Mesh; private m: Float32Array; private c: Float32Array; private blob: Mesh; private bm: Float32Array;
@@ -55,9 +55,11 @@ export class Vehicles {
     if (gas > 0.05) c.speed += gas * (c.speed < 0 ? 22 : 11) * dt;
     else if (gas < -0.05) c.speed += gas * (c.speed > 0 ? 22 : 7) * dt;
     else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 5 * dt);
-    c.speed = Math.max(-7, Math.min(maxV, c.speed));
-    if (!onRoad && Math.abs(c.speed) > maxV) c.speed *= 1 - dt * 2;
-    const turn = steer * Math.min(1, Math.abs(c.speed) / 5) * (1.9 - Math.min(0.9, Math.abs(c.speed) / 30)) * Math.sign(c.speed || 1);
+    // Höchsttempo: auf der Straße 24, daneben 15 m/s – Übergang weich (abbremsen statt abschneiden)
+    if (c.speed > maxV) c.speed = Math.max(maxV, c.speed - 9 * dt); c.speed = Math.max(-7, Math.min(24 * boost, c.speed));
+    // Lenkung geglättet: Lenkrad dreht sich, statt zu springen
+    c.st = (c.st ?? 0) + (steer - (c.st ?? 0)) * Math.min(1, dt * (Math.abs(steer) > Math.abs(c.st ?? 0) ? 5 : 8));
+    const turn = c.st * Math.min(1, Math.abs(c.speed) / 5) * (1.9 - Math.min(0.9, Math.abs(c.speed) / 30)) * Math.sign(c.speed || 1);
     c.yaw += turn * dt;
     this.move(c, dt);
     // Zusammenstoß mit anderen Autos: herausschieben, abbremsen, kurzer Ruck
@@ -92,6 +94,8 @@ export class Vehicles {
   update(dt: number, camX: number, camZ: number, view: number, walkers: { x: number; z: number }[], driving: Car | null) {
     let n = 0;
     for (const c of this.cars) {
+      // Abgestellte Autos rollen aus (z. B. nach dem Aussteigen)
+      if (!c.ai && c !== driving && Math.abs(c.speed) > 0.05) { c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 7 * dt); c.st = 0; this.move(c, dt); }
       if (c.ai && c !== driving) {
         const rd = ROADS[c.ai.road], a = rd.pts[c.ai.seg - 1], b = rd.pts[c.ai.seg], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const tx = (b[0] - a[0]) / L * c.ai.dir, tz = (b[1] - a[1]) / L * c.ai.dir;

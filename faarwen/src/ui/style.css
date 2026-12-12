@@ -114,3 +114,33 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1440; fon
 }
 /* Kameraloch/abgerundete Ecken im Querformat */
 .top, .tracker { margin-left: env(safe-area-inset-left); } .map, .btns { margin-right: env(safe-area-inset-right); }
+
+/* --- Fotomodus --- */
+#hud.photomode > :not(.photoui):not(.pflash) { display: none !important; }
+body:has(#hud.photomode) .joyzone { display: none; }
+.photoui { position: absolute; inset: 0; pointer-events: none; }
+.photoui button { pointer-events: auto; }
+.photoui .px { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: 12px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; background: #1a1030aa; color: #fff; font-size: 18px; font-weight: 900; }
+.photoui .ph-tip { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); color: #fff; font-weight: 700; font-size: 13px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.photoui .pf-row { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; width: min(640px, calc(100vw - 140px)); }
+.photoui .pf-row button { border: 3px solid var(--c); background: #1a1030cc; color: #fff; border-radius: 16px; padding: 6px 12px; font-weight: 800; font-size: 14px; }
+.photoui .pf-row button.sel { background: var(--c); color: #1a1030; }
+.photoui .shutter { position: absolute; right: calc(16px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); width: 76px; height: 76px; border-radius: 50%; border: 6px solid #fff; background: #ffffff55; box-shadow: 0 0 0 3px #0004; }
+.photoui .shutter:active { background: #fff; }
+.pflash { position: absolute; inset: 0; background: #fff; animation: pflash .45s ease-out forwards; pointer-events: none; }
+@keyframes pflash { from { opacity: .9; } to { opacity: 0; } }
+.btns.touch { grid-template-areas: "m c f" "j p e"; } .btns.touch .b-f { grid-area: f; width: 52px; height: 52px; font-size: 20px; justify-self: center; align-self: center; }
+.btns:not(.touch) .b-f { display: none; }
+
+/* --- Auftrag-erledigt-Karte --- */
+.reward { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(440px, 86vw); background: #fffffff8; border-radius: 24px; padding: 16px 20px 12px; text-align: center;
+  border-top: 8px solid var(--c); box-shadow: 0 8px 0 #0003, 0 0 60px var(--c); pointer-events: auto; z-index: 7; animation: rpop .5s cubic-bezier(.2, 1.6, .4, 1); transition: opacity .4s, transform .4s; }
+.reward .rt { font-size: 28px; font-weight: 900; color: #1a1030; text-shadow: 0 2px 0 var(--c); }
+.reward .rq { font-weight: 800; opacity: .6; font-size: 14px; }
+.reward p { margin: 8px 0; font-size: 15px; line-height: 1.4; }
+.reward .rg { display: inline-block; background: #ffd93b; color: #5a3a00; font-weight: 900; border-radius: 14px; padding: 4px 12px; font-size: 15px; }
+.reward .rl { margin-top: 10px; font-size: 14px; font-weight: 700; color: #4a2a70; }
+.reward small { display: block; margin-top: 8px; opacity: .45; font-size: 11px; }
+.reward.out { opacity: 0; transform: translate(-50%, -40%); }
+@keyframes rpop { from { transform: translate(-50%, -50%) scale(.5); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@media (max-height: 460px) { .reward { top: 50%; padding: 10px 16px 8px; } .reward .rt { font-size: 22px; } .reward p { margin: 4px 0; font-size: 14px; } }

@@ -29,7 +29,7 @@ export class Hud {
     this.wheel = this.root.appendChild(el('div', 'wheel'));
     this.act = this.root.appendChild(el('div', 'act'));
     this.btns = this.root.appendChild(el('div', 'btns' + (touch ? ' touch' : '')));
-    this.btns.innerHTML = `<button data-a="interact" class="b-e">E</button><button data-a="pulse" class="b-p">PULS</button><button data-a="jump" class="b-j">⤒</button><button data-a="car" class="b-c">🚗</button><button data-a="menu" class="b-m">☰</button>`;
+    this.btns.innerHTML = `<button data-a="interact" class="b-e">E</button><button data-a="pulse" class="b-p">PULS</button><button data-a="jump" class="b-j">⤒</button><button data-a="car" class="b-c">🚗</button><button data-a="menu" class="b-m">☰</button><button data-a="photo" class="b-f" title="Fotomodus (P)">📷</button>`;
     this.btns.addEventListener('pointerdown', e => {
       const b = (e.target as HTMLElement).closest('button'); if (!b) return; e.preventDefault();
       if (b.dataset.a === 'jump') { b.setPointerCapture?.(e.pointerId); this.onJump(true); if (this.dialogOpen) this.dlgNext?.(); return; }
@@ -111,6 +111,31 @@ export class Hud {
     });
   }
   dlgNext: (() => void) | null = null;
+
+  // ---------------- Auftrag erledigt ----------------
+  reward(title: string, quest: string, outro: string, gain: string, lesson: string, col: string) {
+    this.root.querySelector('.reward')?.remove();
+    const r = this.root.appendChild(el('div', 'reward', `<div class="rt">${esc(title)}</div><div class="rq">${esc(quest)}</div><p>${esc(outro)}</p>
+      <div class="rg">${esc(gain)}</div><div class="rl">💡 ${esc(lesson)}</div><small>Tippen zum Schließen</small>`));
+    r.style.setProperty('--c', col);
+    const close = () => { r.classList.add('out'); setTimeout(() => r.remove(), 400); };
+    r.addEventListener('pointerdown', e => { e.preventDefault(); close(); }); setTimeout(close, 11000);
+  }
+
+  // ---------------- Fotomodus ----------------
+  photo(filters: { name: string; col: string }[], cb: { filter: (i: number) => void; shoot: () => void; close: () => void }) {
+    this.root.classList.add('photomode');
+    const ui = this.root.appendChild(el('div', 'photoui'));
+    ui.innerHTML = `<button class="px" data-p="close">✕</button><div class="ph-tip">Wischen/Maus = Blickwinkel · Mausrad = Abstand</div>
+      <div class="pf-row">${filters.map((f, i) => `<button data-f="${i}" class="${i ? '' : 'sel'}" style="--c:${f.col}">${esc(f.name)}</button>`).join('')}</div>
+      <button class="shutter" data-p="shoot" title="Foto aufnehmen"></button>`;
+    ui.addEventListener('pointerdown', e => {
+      const b = (e.target as HTMLElement).closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation();
+      if (b.dataset.f) { ui.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('sel', x === b)); cb.filter(+b.dataset.f); }
+      if (b.dataset.p === 'shoot') { cb.shoot(); const fl = this.root.appendChild(el('div', 'pflash')); setTimeout(() => fl.remove(), 450); }
+      if (b.dataset.p === 'close') { ui.remove(); this.root.classList.remove('photomode'); this.closedAt = performance.now(); cb.close(); }
+    });
+  }
 
   // ---------------- Laden ----------------
   shop(id: string, s: Save, price: (item: string) => number, buy: (item: string) => string | null) {
@@ -200,10 +225,12 @@ export class Hud {
     c.lineCap = 'round'; c.lineJoin = 'round';
     for (const r of ROADS) { c.strokeStyle = r.kind === 'bruecke' ? '#8a7a6a' : '#ffffff'; c.lineWidth = r.kind === 'gasse' ? 2 : 3.5; c.beginPath(); r.pts.forEach(([x, z], i) => i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z))); c.stroke(); }
   }
-  updateMap(px: number, pz: number, yaw: number, marks: MapMark[]) {
+  updateMap(px: number, pz: number, yaw: number, marks: MapMark[], camYaw = 0) {
     this.me = { x: px, z: pz, yaw }; this.bigMarks = marks;
     const c = this.map.getContext('2d')!, S = 150, k = 320 / (WORLD * 2), zoom = 2.2;
     c.save(); c.clearRect(0, 0, S, S); c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); c.clip();
+    // Karte dreht mit der Kamera: oben = Blickrichtung
+    c.translate(S / 2, S / 2); c.rotate(-camYaw); c.translate(-S / 2, -S / 2);
     const cx = (px + WORLD) * k, cz = (WORLD - pz) * k;
     c.drawImage(this.mapBase, cx - S / 2 / zoom, cz - S / 2 / zoom, S / zoom, S / zoom, 0, 0, S, S);
     for (const m of marks) {
@@ -211,6 +238,7 @@ export class Hud {
       const d = Math.hypot(mx - S / 2, mz - S / 2); if (d > S / 2 - 8) { mx = S / 2 + (mx - S / 2) / d * (S / 2 - 8); mz = S / 2 + (mz - S / 2) / d * (S / 2 - 8); }
       c.fillStyle = m.col; c.strokeStyle = '#1a1030'; c.lineWidth = 2; c.beginPath(); c.arc(mx, mz, m.big ? 6 : 3.5, 0, Math.PI * 2); c.fill(); c.stroke();
     }
+    c.fillStyle = '#1a1030'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.fillText('N', S / 2, 15);
     c.translate(S / 2, S / 2); c.rotate(yaw); c.fillStyle = '#ff3d8b'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 6); c.lineTo(0, 3); c.lineTo(-6, 6); c.closePath(); c.fill(); c.stroke();
     c.restore();
   }
