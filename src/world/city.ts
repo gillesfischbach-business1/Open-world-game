@@ -18,6 +18,18 @@ export function buildRoads(w: WorldData, scene: Scene, mats: Materials, height: 
     if (pts.length < 2) continue;
     const hw = Math.max(2.2, r.hw), sw = r.t === 'n' || r.t === 'p' ? 0 : 2.4;
     let acc = 0;
+    // Knicke, Kreuzungen und Enden mit runden Asphaltflächen schließen (sonst Dreieckslücken zwischen den Abschnitten)
+    for (let k = 0; k < pts.length; k++) {
+      const [cx, cz, co] = pts[k]; if (k > 0 && k < pts.length - 1) {
+        const [px, pz] = pts[k - 1], [qx, qz] = pts[k + 1], a1 = Math.atan2(cx - px, cz - pz), a2 = Math.atan2(qx - cx, qz - cz);
+        let da = Math.abs(a2 - a1); if (da > Math.PI) da = 2 * Math.PI - da; if (da < 0.08) continue; // fast gerade: keine Lücke
+      }
+      const cy = height(cx, cz) + co + 0.055, N = 14;
+      for (let i = 0; i < N; i++) { const t0 = (i / N) * 2 * Math.PI, t1 = ((i + 1) / N) * 2 * Math.PI;
+        // Reihenfolge Mitte → t1 → t0 zeigt schon nach oben (quadUp dreht dann nicht; gedreht entstünde ein entartetes Dreieck ohne Normale)
+        road.quadUp([[cx, cy, cz], [cx + Math.cos(t1) * hw, cy, cz + Math.sin(t1) * hw], [cx + Math.cos(t0) * hw, cy, cz + Math.sin(t0) * hw], [cx, cy, cz]],
+          [[cx, cz], [cx + Math.cos(t1) * hw, cz + Math.sin(t1) * hw], [cx + Math.cos(t0) * hw, cz + Math.sin(t0) * hw], [cx, cz]]); }
+    }
     for (let k = 0; k < pts.length - 1; k++) {
       const [ax, az, ao] = pts[k], [bx, bz, bo] = pts[k + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
       const nx = -(bz - az) / L, nz = (bx - ax) / L;
