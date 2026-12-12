@@ -3,6 +3,8 @@
 | Inhalt | Quelle | Lizenz |
 |---|---|---|
 | Kartendaten Belval (Straßen, Gebäude, Flächen) | © OpenStreetMap-Mitwirkende | ODbL 1.0 |
+| Echte 3D-Gebäude mit Fassaden- und Dachfotos (LOD 2.2, CityGML; aufbereitet mit tools/lux/import_lod2.py) | Administration du cadastre et de la topographie (ACT), Luxembourg – Bâtiments 3D 2023 („Base de données nationale des bâtiments 3D 2023“, [data.public.lu](https://data.public.lu/fr/datasets/base-de-donnees-nationale-des-batiments-3d-2023/)) | CC0 |
+| Luftbild als Bodenfarbe und Lage-Referenz (tools/lux/import_ortho.py, WMS wms.geoportail.lu, Ebene ortho_2025) | Administration du cadastre et de la topographie (ACT), Luxembourg – Orthophoto officielle, édition été 2025 ([data.public.lu](https://data.public.lu/fr/datasets/orthophoto-officielle-du-grand-duche-de-luxembourg-edition-ete-2025/)) | CC0 |
 | Texturen (Asphalt, Pflaster, Gras, Putz, Beton, Fassade, Ziegel, Rost, Dachziegel, Kies, Erde, Wellblech, Hausputz) | [Poly Haven](https://polyhaven.com) | CC0 |
 | Himmels-Panorama „kloofendal_48d_partly_cloudy_puresky“ | [Poly Haven](https://polyhaven.com) | CC0 |
 | Himmel als vorgefilterte .env-Fassung (Handys) – aus demselben Panorama (tools/sky/make_env.js) | Poly Haven | CC0 |

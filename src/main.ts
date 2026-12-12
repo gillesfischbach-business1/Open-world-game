@@ -16,6 +16,7 @@ import { Materials } from './world/materials';
 import { buildTerrain } from './world/terrain';
 import { buildRoads, buildBuildings } from './world/city';
 import { buildGround } from './world/ground';
+import { Lod2 } from './world/lod2';
 import { buildCafe, CAFE_DOOR } from './world/cafe';
 import { buildProps, lampSpots, seats } from './world/props';
 import { Environment } from './world/environment';
@@ -61,14 +62,21 @@ async function main() {
   const [world, dialog] = await Promise.all([loadWorld(f => setLoad(0.1 + f * 0.25)), loadDialog()]);
   const height = makeHeight(world), mats = new Materials(scene, quality === 'low');
   setLoad(0.38, 'Gelände'); await tick();
-  const terrain = buildTerrain(world, scene, mats);
+  // Boden-Farbe aus dem offiziellen Luftbild (ACT, CC0); ?noortho = alte Gras-Textur
+  const ortho = new URLSearchParams(location.search).has('noortho') ? null : perf.device.mobile || quality === 'low' ? 'm' as const : 'h' as const;
+  const terrain = buildTerrain(world, scene, mats, ortho);
   setLoad(0.44, 'Stroossen'); await tick();
   const detail = quality === 'ultra' ? 3 : quality === 'low' ? 0 : perf.device.mobile ? 1 : 2;
   const roads = buildRoads(world, scene, mats, height, detail);
-  const grd = buildGround(world, scene, mats, height, detail); // Parkplätze, Plätze, Wege, Gleise, Wasser, Zäune
+  const grd = buildGround(world, scene, mats, height, detail, !!ortho); // Parkplätze, Plätze, Wege, Gleise, Wasser, Zäune
   setLoad(0.5, 'Gebaier'); await tick();
   const signals = new Signals(scene, world, height);
-  const buildings = buildBuildings(world, scene, mats, height, detail, [CAFE_DOOR]);
+  // echte 3D-Gebäude (ACT Luxemburg, LOD2 mit Fotos); prozedurale Gebäude nur noch, wo LOD2 fehlt. ?nolod2 = alte Ansicht
+  const lod2 = new Lod2(scene, quality === 'ultra' ? { near: 'h', radius: 700 } : quality === 'high' ? { near: 'h', radius: 450 }
+    : quality === 'low' ? { near: 'm', radius: 170, parallel: 1, anisotropy: 2 } : perf.device.mobile ? { near: 'm', radius: 260 } : { near: 'h', radius: 320 });
+  const hasLod2 = !new URLSearchParams(location.search).has('nolod2') && await lod2.load(height).catch(e => { console.warn('LOD2-Gebäude', e); return false; });
+  const buildings = buildBuildings(world, scene, mats, height, detail, [CAFE_DOOR], hasLod2 ? lod2.covered : undefined);
+  buildings.push(...lod2.meshes);
   // begehbares Café (Kojot Kachkéis) hinter der Türöffnung
   const cafe = buildCafe(scene, { ...CAFE_DOOR, y: height(CAFE_DOOR.x, CAFE_DOOR.z) }, detail);
   seats.push(...cafe.seats);
@@ -219,7 +227,7 @@ async function main() {
   const hParam = Number(new URLSearchParams(location.search).get('h')); if (hParam >= 0 && hParam < 24 && new URLSearchParams(location.search).has('h')) env.hour = hParam; // ?h=21 → Startzeit
   env.setHour(env.hour);
   const night = ao ? new NightLights(scene, [terrain, ...roads.filter(m => m.name !== 'markierung')], scene.getMeshByName('fenster') as Mesh | null, lampSpots, ao.meta) : null;
-  night?.update(env.hour); let nightT = 0;
+  night?.update(env.hour); let nightT = 0; lod2.setDaylight(1 - NightLights.darkness(env.hour));
   // Autolichter: tagsüber nur Tagfahrlicht-Schimmer, nachts voll (Kunst-Abnahme H2)
   const carLights = (['scheinwerfer', 'ruecklicht'] as const).map((n, i) => { const m = scene.getMaterialByName(n) as StandardMaterial | null; return m ? { m, c0: m.emissiveColor.clone(), day: i ? 0.25 : 0.15 } : null; }).filter(x => !!x);
   const setCarLights = () => { const dk = NightLights.darkness(env.hour); traffic.darkness = dk; for (const l of carLights) l!.m.emissiveColor = l!.c0.scale(l!.day + (1 - l!.day) * dk); };
@@ -249,7 +257,7 @@ async function main() {
     perf.frame(engine.getDeltaTime() / 1000);
     input.update();
     env.setHour((env.hour + dt / 120) % 24); // 1 Spielstunde = 2 Minuten
-    nightT += dt; if (nightT > 0.5) { nightT = 0; night?.update(env.hour); setCarLights(); }
+    nightT += dt; if (nightT > 0.5) { nightT = 0; night?.update(env.hour); setCarLights(); lod2.setDaylight(1 - NightLights.darkness(env.hour)); }
     signals.update(dt);
     talkCool -= dt;
 
@@ -278,6 +286,7 @@ async function main() {
     if (car) player.followCar(dt, car.pos, car.yaw, car.speed, input);
     if (!hide.people) people.update(dt, pos, env.hour, heat(), hide.traffic ? [] : traffic.all);
     cops.update(dt, pos, heat(), !car, player.netted > 0);
+    lod2.update(dt, pos.x, pos.z);
     zap.update(dt); bubbles.update();
 
     // Fahndung
@@ -310,7 +319,7 @@ async function main() {
   // Cloud-Betrieb: Bild als Video an den Server, Eingaben vom Spieler zurück
   if (new URLSearchParams(location.search).has('stream')) { perf.target = 30; new Remote(scene, engine, input, canvas); }
   addEventListener('resize', () => { engine.resize(); perf.resize(); });
-  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, cafeDoor: CAFE_DOOR, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
+  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, cafeDoor: CAFE_DOOR, lod2, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
     /** Werkzeug: Himmel als vorgefilterte .env-Datei (tools/sky/make_env.js) */
     makeEnv: async () => { const { EnvironmentTextureTools } = await import('@babylonjs/core'); const buf = await EnvironmentTextureTools.CreateEnvTextureAsync(scene.environmentTexture as never); let s2 = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) s2 += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s2); } };
 }

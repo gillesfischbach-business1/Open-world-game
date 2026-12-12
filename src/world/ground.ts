@@ -12,7 +12,8 @@ type H = (x: number, z: number) => number;
  * Fußwege, Radwege, Treppen, Feldwege, Bahngleise sowie Zäune, Mauern und Hecken.
  * Flächen folgen dem Gelände (innere Stützpunkte alle 8 m), damit nichts schwebt oder versinkt.
  */
-export function buildGround(w: WorldData, scene: Scene, mats: Materials, height: H, detail = 2): { ground: Mesh[]; solid: Mesh[] } {
+/** ortho: Gelände trägt das Luftbild – Baustellen-/Brachflächen dann nicht mehr übermalen (dort liegt in Wirklichkeit grauer Schotter, Beton, Neubau) */
+export function buildGround(w: WorldData, scene: Scene, mats: Materials, height: H, detail = 2, ortho = false): { ground: Mesh[]; solid: Mesh[] } {
   const B: Record<string, GeoBuilder> = {};
   const gb = (k: string) => (B[k] ??= new GeoBuilder());
 
@@ -41,7 +42,7 @@ export function buildGround(w: WorldData, scene: Scene, mats: Materials, height:
   const A = w.osm.areas;
   for (const f of A.parking || []) drape(gb('asphalt'), f, 0.045);
   for (const f of A.plaza || []) drape(gb('plaza'), f, 0.1);
-  for (const f of [...(A.construction || [])]) drape(gb('mud'), f, 0.03);
+  if (!ortho) for (const f of [...(A.construction || [])]) drape(gb('gravel'), f, 0.03); // Luftbild 2025: Baustellen sind grau (Schotter/Beton), nicht braune Erde
   for (const f of A.farmyard || []) drape(gb('gravel'), f, 0.035); // landuse=railway nicht: umfasst ganze Bahngelände samt Wiesen (Schotter nur im Gleisbett)
   for (const f of A.pitch || []) drape(gb('turf'), f, 0.04);
   for (const f of A.playground || []) drape(gb('sand'), f, 0.04);
