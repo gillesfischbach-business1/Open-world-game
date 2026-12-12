@@ -30,6 +30,12 @@ import { Zap } from './fx/zap';
 import { Sound } from './fx/sound';
 import { GameAudio } from './fx/audio';
 import { Hud } from './ui/hud';
+// Luxemburg-Details (Team LUXEMBURG): Straßenbild, Kennzeichen, Orte, Autoradio
+import { buildLuxembourg, type LuxWorld } from './world/luxembourg';
+import { luxAtlas } from './world/luxatlas';
+import { Plates, varyParkedPlates } from './vehicles/plates';
+import { Places } from './game/places';
+import { Radio } from './game/radio';
 import { Bubbles } from './ui/bubbles';
 import { Combat } from './game/combat'; // Spielgefühl & Kampf
 import { CopsOnFoot } from './npc/copsfoot';
@@ -100,6 +106,9 @@ async function main() {
   setLoad(0.56, 'Stroosseluuchten a Bänken'); await tick();
   const hq = quality === 'high' || quality === 'ultra';
   const props = await buildProps(world, scene, height, perf.device.mobile || quality === 'low');
+  // Luxemburger Straßenbild (eine Atlas-Textur für Schilder, Haltestellen, Fahnen, Plakate und Kennzeichen)
+  luxAtlas(scene, perf.device.mobile || quality === 'low');
+  const lux: LuxWorld | null = await buildLuxembourg(world, scene, height, perf.device.mobile || quality === 'low').catch(e => { console.warn('Luxemburg', e); return null; });
   // Bäume: Sichtweite und Anzahl nach Gerät (nah = volle Krone, fern = vereinfacht)
   const treeOpt = quality === 'ultra' ? { near: 120, far: 900, max: 3000 } : quality === 'high' ? { near: 60, far: 450, max: 1600 }
     : quality === 'low' ? { near: 22, far: 140, max: 350 } : perf.device.mobile ? { near: 28, far: 180, max: 700 } : { near: 45, far: 300, max: 1200 };
@@ -118,6 +127,7 @@ async function main() {
   const nPark = quality === 'ultra' ? 200 : quality === 'high' ? 120 : quality === 'low' ? 20 : perf.device.mobile ? 30 : 60;
   const parked = traffic.parkStatic(parkingSpots(world, height, nPark, [start.x, start.z]));
   for (const m of parked.boxes) solidSet.add(m);
+  const parkedPlates = varyParkedPlates(scene, parked.meshes), plates = new Plates(scene, traffic); // Luxemburger Kennzeichen
   setLoad(0.82, 'Leit setzen'); people.spawn(start.x, start.z); setLoad(0.84, 'Autoen setzen'); traffic.spawn(start.x, start.z); setLoad(0.86, 'Schied');
   // weitere Figuren im Hintergrund nachladen (mehr Vielfalt, ohne den Start zu bremsen)
   const restLoaded = new Promise<void>(res => setTimeout(() => people.loadRest(() => (car ? car.pos : player.position), Math.round(nPeople * 0.5)).catch(e => console.warn('Figuren', e)).finally(() => res()), 1500));
@@ -144,10 +154,14 @@ async function main() {
   if (!P.heroLight) for (const n of ['blitzlicht', 'blaulicht']) scene.getLightByName(n)?.dispose();
   const say = (l: Line, big = false) => hud.toast(l, big);
   missions.onDone = (t, r) => { sfx.audio.play('erfolg'); say([`✔ ${t[0]}`, r[0] + ' · ' + r[1]], true); };
+  missions.onInfo = l => say(l, true);
 
   // ---------------- Spielzustand ----------------
   let car: Car | null = null, wanted = 0, unseen = 0, bustT = 0, talkWith: Person | null = null, talkCool = 0, wantClock = 0;
   const heat = () => Math.min(5, Math.floor(wanted));
+  // Ortsschild beim Betreten, Ortssätze in Gesprächen; Autoradio im Auto
+  const places = new Places(scene, $('hud'), () => (car ? car.pos : player.position)); places.onChange = q => { dlg.place = q?.key ?? null; };
+  const radio = new Radio(scene, $('hud'), () => ({ inCar: !!car, hour: env.hour, heat: heat(), place: places.current?.key ?? null }));
   const crime = (n: number, why?: Line) => { const before = heat(); wanted = Math.min(5.99, wanted + n); unseen = 0; if (heat() > before && why) say(why); };
 
   people.onKnock = (p) => { sfx.people.knock(p.pos, people.list.filter(q => q.state === 'flee' && Vector3.DistanceSquared(q.pos, p.pos) < 400).length); };
@@ -214,7 +228,7 @@ async function main() {
     const d = document.createElement('div'); d.className = 'intro';
     d.innerHTML = `<div class="card"><h2>Blëtz zu Belval</h2>
       <p>Du bass de Blëtz – e klenge Léiw voller Elektrizitéit. Iwwer Nuecht bass du zu Belval opgedaucht, tëscht Héichiewen, Uni a Rockhal.<i>Du bist Blëtz – ein kleiner Löwe voller Elektrizität. Über Nacht bist du in Belval aufgetaucht, zwischen Hochöfen, Uni und Rockhal.</i></p>
-      <p>Lér d'Leit kennen, entdeck d'Stad, huel der en Auto – mee pass op: d'Police kuckt no.<i>Lerne die Leute kennen, entdecke die Stadt, nimm dir ein Auto – aber Vorsicht: die Polizei schaut hin.</i></p>
+      <p>Léier d'Leit kennen, entdeck d'Stad, huel der en Auto – mee pass op: d'Police kuckt no.<i>Lerne die Leute kennen, entdecke die Stadt, nimm dir ein Auto – aber Vorsicht: die Polizei schaut hin.</i></p>
       <p class="keys">Handy: lénks zéien = lafen · riets zéien = kucken · ZAP · E · SPRANG<br>PC: WASD · Maus · Q = Blëtz (halen = oplueden) · E = schwätzen / asteigen · Leerzeichen (2× = Duebelsprong) · Shift</p>
       <button>Lass et!</button></div>`;
     document.body.append(d); d.querySelector('button')!.addEventListener('click', () => { d.remove(); missions.save(); });
@@ -302,7 +316,7 @@ async function main() {
     // Hinweis
     let prompt = '';
     if (!hud.talking) {
-      if (car) prompt = Math.abs(car.speed) < 5 ? 'E · Ausstiegen' : '';
+      if (car) prompt = Math.abs(car.speed) < 5 ? 'E · Erausklammen' : '';
       else { const p = people.nearest(pos, 3.2), c = traffic.nearest(pos, 4.5); if (Vector3.Distance(pos, cafe.menuSpot) < 1.8) prompt = 'E · Kaart liesen'; else if (p) prompt = `E · Mat ${p.who.name} schwätzen`; else if (c) prompt = c.kind === 'police' ? 'E · Policeauto huelen' : 'E · Asteigen'; }
     }
     hud.setPrompt(input.hint(prompt) ? '' : prompt); // Handy: Hinweis am E-Knopf
@@ -320,6 +334,7 @@ async function main() {
   if (new URLSearchParams(location.search).has('stream')) { perf.target = 30; new Remote(scene, engine, input, canvas); }
   addEventListener('resize', () => { engine.resize(); perf.resize(); });
   (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, cafeDoor: CAFE_DOOR, lod2, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
+    lux, plates, parkedPlates, places, radio, dlg,
     /** Werkzeug: Himmel als vorgefilterte .env-Datei (tools/sky/make_env.js) */
     makeEnv: async () => { const { EnvironmentTextureTools } = await import('@babylonjs/core'); const buf = await EnvironmentTextureTools.CreateEnvTextureAsync(scene.environmentTexture as never); let s2 = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) s2 += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s2); } };
 }

@@ -442,8 +442,8 @@
   ],
   [
    "amb",
-   "Wosst dir, datt d'Héichiewen bal 80 Meter héich sinn?",
-   "Wusstet ihr, dass die Hochöfen fast 80 Meter hoch sind?",
+   "Wosst dir, datt d'Héichiewen iwwer 80 Meter héich sinn?",
+   "Wusstet ihr, dass die Hochöfen über 80 Meter hoch sind?",
    "p:nerd,l:furnace"
   ],
   [
@@ -478,7 +478,7 @@
   ],
   [
    "amb",
-   "Dës Tauwe gi mer op d'Nerven.",
+   "Dës Dauwe gi mer op d'Nerven.",
    "Diese Tauben gehen mir auf die Nerven.",
    "p:grummeleg,r:senior"
   ],
@@ -568,7 +568,7 @@
   ],
   [
    "shock",
-   "Faszinéierend! Elektresch Opluedung duerch e Léiw!",
+   "Faszinéierend! Elektresch opgelueden duerch e Léiw!",
    "Faszinierend! Elektrische Aufladung durch einen Löwen!",
    "p:nerd"
   ],
@@ -783,7 +783,7 @@
   ],
   [
    "car",
-   "Ech hunn deng Nummerplack gesinn!",
+   "Ech hunn deng Plackennummer gesinn!",
    "Ich habe dein Nummernschild gesehen!",
    "p:grummeleg"
   ],
@@ -1008,6 +1008,276 @@
    "Moien, ech stéieren Iech dach net?",
    "Hallo, ich störe Sie doch nicht?",
    "r:senior"
+  ],
+  [
+   "greet",
+   "Moien! Wéi geet et?",
+   "Hallo! Wie geht es?",
+   "t:moien,t:metteg"
+  ],
+  [
+   "greet",
+   "Bonjour! ... Ah pardon: Moien!",
+   "Bonjour! ... Ah, Entschuldigung: Hallo!",
+   "r:commuter"
+  ],
+  [
+   "greet",
+   "Bom dia! ... Moien, wollt ech soen.",
+   "Guten Morgen (port.)! ... Hallo, wollte ich sagen.",
+   "t:moien,r:worker"
+  ],
+  [
+   "greet",
+   "Hi! Sorry, mäi Lëtzebuergesch ass nach net sou gutt. Moien?",
+   "Hi! Sorry, mein Luxemburgisch ist noch nicht so gut. Hallo?",
+   "r:tourist,r:student"
+  ],
+  [
+   "greet",
+   "Moien ... oder scho Gutt Nuecht? Et ass spéit.",
+   "Hallo ... oder schon gute Nacht? Es ist spät.",
+   "t:nuecht"
+  ],
+  [
+   "greet",
+   "Gudde Mëtteg! Scho giess?",
+   "Guten Mittag! Schon gegessen?",
+   "t:metteg,p:gespreicheg"
+  ],
+  [
+   "greet",
+   "Moien, Blëtz! Bass du och op der Uni ageschriwwen?",
+   "Hallo, Blitz! Bist du auch an der Uni eingeschrieben?",
+   "r:student,l:uni"
+  ],
+  [
+   "bye",
+   "Äddi, a looss d'Blëtzer doheem!",
+   "Tschüss, und lass die Blitze zu Hause!",
+   ""
+  ],
+  [
+   "bye",
+   "Bon, ech muss. Ciao!",
+   "So, ich muss los. Ciao!",
+   "p:gespreicheg,r:student"
+  ],
+  [
+   "bye",
+   "Schéinen Owend nach!",
+   "Schönen Abend noch!",
+   "t:owend"
+  ],
+  [
+   "bye",
+   "Até logo! ... Äddi!",
+   "Bis später (port.)! ... Tschüss!",
+   "r:worker"
+  ],
+  [
+   "bye",
+   "Allez, à plus! Äddi!",
+   "Also, bis später (frz.)! Tschüss!",
+   "r:commuter"
+  ],
+  [
+   "amb",
+   "Op der A4 steet erëm alles. Wéi all Moien.",
+   "Auf der A4 steht wieder alles. Wie jeden Morgen.",
+   "r:commuter,t:moien",
+   "talk_traffic"
+  ],
+  [
+   "amb",
+   "Vun Esch op d'Stad: zwanzeg Minutten. Mat Stau: e ganzen Owend.",
+   "Von Esch in die Hauptstadt: zwanzig Minuten. Mit Stau: ein ganzer Abend.",
+   "r:commuter,r:worker",
+   "talk_traffic"
+  ],
+  [
+   "amb",
+   "Ech wunnen zu Audun-le-Tiche. Iwwer d'Grenz sinn ech méi séier doheem wéi duerch Esch.",
+   "Ich wohne in Audun-le-Tiche. Über die Grenze bin ich schneller zu Hause als durch Esch.",
+   "r:commuter"
+  ],
+  [
+   "amb",
+   "D'Loyere sinn esou héich, ech wunnen elo am Keller vu mengem Bopa.",
+   "Die Mieten sind so hoch, ich wohne jetzt im Keller meines Opas.",
+   "r:student"
+  ],
+  [
+   "amb",
+   "E Studio zu Belval? Fir dee Präis kriss du zu Longwy en Haus mat Gaart.",
+   "Ein Studio in Belval? Für den Preis bekommst du in Longwy ein Haus mit Garten.",
+   "p:grummeleg"
+  ],
+  [
+   "amb",
+   "Den Tram kënnt op Belval. Geschwënn. Bal. Iergendwann.",
+   "Die Tram kommt nach Belval. Bald. Demnächst. Irgendwann.",
+   ""
+  ],
+  [
+   "amb",
+   "De Bus ass gratis. Waarde muss een trotzdem.",
+   "Der Bus ist gratis. Warten muss man trotzdem.",
+   "r:commuter,r:senior",
+   "talk_bus"
+  ],
+  [
+   "amb",
+   "Et reent net, et ass just e bëssen naass.",
+   "Es regnet nicht, es ist nur ein bisschen nass.",
+   "p:sonneg",
+   "talk_weather"
+  ],
+  [
+   "amb",
+   "Moies Niwwel, mëttes Sonn, owes Reen. Typesch Lëtzebuerg.",
+   "Morgens Nebel, mittags Sonne, abends Regen. Typisch Luxemburg.",
+   "",
+   "talk_weather"
+  ],
+  [
+   "amb",
+   "Op der Uni schwätze mer Englesch, an der Mensa Franséisch an doheem Lëtzebuergesch.",
+   "An der Uni sprechen wir Englisch, in der Mensa Französisch und zu Hause Luxemburgisch.",
+   "r:student,l:uni"
+  ],
+  [
+   "amb",
+   "Je suis en retard! ... Ech mengen: ech sinn ze spéit!",
+   "Ich bin zu spät (frz.)! ... Ich meine: Ich bin spät dran!",
+   "r:commuter"
+  ],
+  [
+   "amb",
+   "Meng Noperen schwätze Portugisesch, ech Lëtzebuergesch, a mir verstinn eis super.",
+   "Meine Nachbarn sprechen Portugiesisch, ich Luxemburgisch, und wir verstehen uns super.",
+   "p:sonneg"
+  ],
+  [
+   "amb",
+   "Excuse me, where is the Rockhal? ... Ah, do! Merci!",
+   "Entschuldigung, wo ist die Rockhal? ... Ah, da! Danke!",
+   "r:tourist"
+  ],
+  [
+   "amb",
+   "An der Massenoire hu se fréier déi schwaarz Mass fir den Héichuewe gemaach.",
+   "In der Massenoire hat man früher die schwarze Masse für den Hochofen gemacht.",
+   "p:nerd,l:furnace"
+  ],
+  [
+   "amb",
+   "Ech hunn nach um Héichuewe B geschafft, bis 1997.",
+   "Ich habe noch am Hochofen B gearbeitet, bis 1997.",
+   "r:senior,l:furnace"
+  ],
+  [
+   "amb",
+   "D'Rockhal gëtt et zanter 2005. Ech war beim éischte Concert!",
+   "Die Rockhal gibt es seit 2005. Ich war beim ersten Konzert!",
+   "l:rockhal,r:musician"
+  ],
+  [
+   "amb",
+   "Am Park Belval kann ee super Picknick maachen. Wann et net reent.",
+   "Im Park Belval kann man super picknicken. Wenn es nicht regnet.",
+   "l:park"
+  ],
+  [
+   "amb",
+   "Den Zuch ass gratis. D'Verspéidung och.",
+   "Der Zug ist gratis. Die Verspätung auch.",
+   "l:station,p:grummeleg",
+   "talk_train"
+  ],
+  [
+   "amb",
+   "P+R voll, Parkhaus voll ... ech parken elo um Mound.",
+   "P+R voll, Parkhaus voll ... ich parke jetzt auf dem Mond.",
+   "l:pr"
+  ],
+  [
+   "amb",
+   "Eng Bréifkëscht? Wien schreift dann haut nach Bréiwer?",
+   "Ein Briefkasten? Wer schreibt denn heute noch Briefe?",
+   "r:student"
+  ],
+  [
+   "amb",
+   "Um Wochenmaart kafen ech Kachkéis. Vill Kachkéis.",
+   "Auf dem Wochenmarkt kaufe ich Kochkäse. Viel Kochkäse.",
+   "r:senior,p:sonneg"
+  ],
+  [
+   "amb",
+   "D'Schueberfouer gëtt et zanter 1340. Méi al wéi mäi Bopa. Bal.",
+   "Die Schueberfouer gibt es seit 1340. Älter als mein Opa. Fast.",
+   "p:gespreicheg"
+  ],
+  [
+   "shock",
+   "Hey, wat ass dat?!",
+   "Hey, was ist das?!",
+   ""
+  ],
+  [
+   "shock",
+   "Aïe! Mon Dieu! ... Ech mengen: Au!",
+   "Aua! Mein Gott (frz.)! ... Ich meine: Au!",
+   "r:commuter"
+  ],
+  [
+   "shock",
+   "Ai! Que choque! ... A wuertwiertlech!",
+   "Au! Was für ein Schock (port.)! ... Und zwar wörtlich!",
+   "r:worker"
+  ],
+  [
+   "wary",
+   "Ëm Gottes Wëllen, e Léiw mat Blëtzer!",
+   "Um Gottes willen, ein Löwe mit Blitzen!",
+   "r:senior"
+  ],
+  [
+   "wary",
+   "Wat ass dat da fir e Béischt?!",
+   "Was ist denn das für ein Biest?!",
+   ""
+  ],
+  [
+   "car",
+   "Oh nee, mäin Auto!",
+   "Oh nein, mein Auto!",
+   ""
+  ],
+  [
+   "car",
+   "Dat ass e Leasing-Auto! Wat soen ech dann der Firma?",
+   "Das ist ein Leasingauto! Was sage ich denn der Firma?",
+   "r:commuter"
+  ],
+  [
+   "car",
+   "Hey! Hei ass Zone 30!",
+   "Hey! Hier ist Tempo 30!",
+   "p:sportlech,r:jogger"
+  ],
+  [
+   "film",
+   "Dat gëtt mäi neie Profilbild!",
+   "Das wird mein neues Profilbild!",
+   "r:student"
+  ],
+  [
+   "police",
+   "Ah, d'Police! Endlech mol eng Kéier séier.",
+   "Ah, die Polizei! Endlich mal schnell.",
+   "p:grummeleg"
   ]
  ],
  "intro": {
@@ -1071,7 +1341,7 @@
    "p:schei,p:dreemeg"
   ],
   [
-   "Mäi Liiblingsléiw! Wat mécht d'Blëtz-Geschäft?",
+   "Mäi léifste Léiw! Wat mécht d'Blëtz-Geschäft?",
    "Mein Lieblingslöwe! Was macht das Blitz-Geschäft?",
    "p:nerd,p:sonneg"
   ]
@@ -1086,7 +1356,7 @@
    "Ich rede nur mit dir, wenn du deine Blitze bei dir behältst."
   ],
   [
-   "Weess du, datt meng Fingernegel nach ëmmer blénken?",
+   "Weess du, datt meng Fangerneel nach ëmmer blénken?",
    "Weißt du, dass meine Fingernägel immer noch leuchten?"
   ]
  ],
@@ -1156,8 +1426,8 @@
  ],
  "lore": [
   [
-   "Belval war fréier e grousst Stolwierk. De leschten Ofstéch vum Héichuewen war 1997.",
-   "Belval war früher ein großes Stahlwerk. Der letzte Abstich am Hochofen war 1997."
+   "Belval war fréier e grousst Stolwierk. Den Héichuewe B ass 1997 fir d'lescht gelaf.",
+   "Belval war früher ein großes Stahlwerk. Der Hochofen B ist 1997 zum letzten Mal gelaufen."
   ],
   [
    "Den Héichuewen A ka mer haut besichtegen. Uewen op der Plattform huet een eng super Vue.",

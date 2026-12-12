@@ -237,6 +237,40 @@ try {
   await C.ctx.close();
 
   });
+  // ===== Team LUXEMBURG: Kennzeichen, Straßenbild, Ortsschild, Autoradio =====
+  await section('Luxemburg', async () => {
+  const X = await open('webgl&q=mid&h=13');
+  await X.page.evaluate(() => document.querySelector('.intro button')?.click());
+  // auf Bilder warten, nicht auf Sekunden
+  const frames = (n, cond = '') => X.page.waitForFunction(([n, c]) => { const s = window.__letz.scene; window.__f0 ??= s.getRenderId(); if (s.getRenderId() - window.__f0 < n) return false; if (c && !(0, eval)(c)) return false; window.__f0 = undefined; return true; }, [n, cond], { timeout: 420000, polling: 200 }); // großzügig: SwiftShader unter Last
+  await frames(5);
+  const lx = await X.page.evaluate(() => {
+    const L = window.__letz, s = L.scene, k = s.getMeshByName('kennzeichen_verkehr'), f = s.getMeshByName('lux_fahnen');
+    const hidden = L.traffic.all.filter(c => c.root.getChildMeshes().some(m => m.name.startsWith('kennzeichen') && !m.isVisible)).length;
+    return { c: L.lux?.count ?? {}, plates: L.plates.count, parked: L.parkedPlates, k: !!k, hidden, full: L.lux?.atlas.full, flagReady: !!f && f.material.isReady(f) && f.material.albedoTexture === L.lux.atlas.tex };
+  });
+  check('Luxemburg: Kennzeichen an fahrenden Autos', lx.k && lx.plates > 0 && lx.hidden > 0, `${lx.plates} Schilder, ${lx.hidden} Vorlagen-Schilder ersetzt`);
+  check('Luxemburg: Kennzeichen an geparkten Autos', lx.parked > 0, `${lx.parked} Schilder`);
+  check('Luxemburg: Straßennamen- und Verkehrsschilder', lx.c.strassenschilder >= 20 && lx.c.verkehrszeichen >= 20, `${lx.c.strassenschilder} Straßennamen, ${lx.c.verkehrszeichen} Verkehrszeichen`);
+  check('Luxemburg: Haltestellen mit echten Namen', lx.c.haltestellen >= 15, `${lx.c.haltestellen} Haltestellen, ${lx.c.haeuschen} Wartehäuschen`);
+  check('Luxemburg: Fahnen sichtbar, Atlas reicht', lx.c.fahnen >= 6 && lx.flagReady && !lx.full, `${lx.c.fahnen} Fahnen, Material ${lx.flagReady ? 'bereit' : 'NICHT bereit'}`);
+  // Ortsschild: zu den Hochöfen springen
+  await X.page.evaluate(() => { const L = window.__letz, P = L.player; P.ctrl.setPosition(new P.position.constructor(136, L.lux.height(136, -184) + 1.5, -184)); });
+  await frames(3, "/Héichiewen/.test(window.__letz.places.lastText)").catch(() => {});
+  const ort = await X.page.evaluate(() => ({ t: window.__letz.places.lastText, on: !!window.__letz.places.banner }));
+  check('Luxemburg: Ortsschild bei den Hochöfen', /Héichiewen/.test(ort.t), `${ort.on ? 'sichtbar' : 'schon ausgeblendet (7 s Echtzeit)'}: ${ort.t.replace(/\s+/g, ' ').slice(0, 60)}`);
+  await shot(X.page, 'luxemburg-ort.png');
+  // Autoradio: neben ein angehaltenes Auto stellen, E drücken
+  const ok = await X.page.evaluate(() => {
+    const L = window.__letz, P = L.player, c = L.traffic.cars.find(c => c.root.isEnabled() && c.kind !== 'police'); if (!c) return false;
+    c.speed = 0; c.kind = 'parked'; P.ctrl.setPosition(new P.position.constructor(c.pos.x + c.fwd.z * 2.2, c.pos.y + 1.5, c.pos.z - c.fwd.x * 2.2)); return true;
+  });
+  if (ok) { await frames(8); await X.page.keyboard.press('KeyE'); await frames(20, '!!window.__letz.radio.last').catch(() => {}); }
+  const rad = await X.page.evaluate(() => ({ car: !!window.__letz.car, id: window.__letz.radio.last?.id ?? '', t: document.querySelector('.lux-radio.on')?.textContent ?? '' }));
+  check('Luxemburg: Autoradio beim Einsteigen', rad.car && /Radio Belval/.test(rad.t), `${rad.car ? 'im Auto' : 'nicht eingestiegen'}, ${rad.t.slice(0, 50)}`);
+  check('Luxemburg: keine Fehler', X.errors.length === 0, X.errors.slice(0, 2).join(' | '));
+  await X.ctx.close();
+  });
   await section('Nacht', async () => {
   // ===== 3) Nacht =====
   const N = await open('webgl&q=mid&h=22');
