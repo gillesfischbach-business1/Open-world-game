@@ -1,100 +1,145 @@
 import {
-  MeshBuilder, PBRMaterial, StandardMaterial, Color3, Vector3, Quaternion, TransformNode, PointLight,
-  type Scene, type Mesh,
+  Mesh, VertexData, VertexBuffer, PBRMaterial, StandardMaterial, Color3, Vector3, TransformNode, PointLight, Skeleton, Bone, Matrix,
+  MeshBuilder, DynamicTexture, Texture, RawTexture, Constants, type Scene,
 } from '@babylonjs/core';
-import earcut from 'earcut';
+import { bletzForm, BONES, B, LEG_BONES, TAIL_BONES, EYES, type MeshData } from './bletz_modell';
 
 /**
- * Blëtz – eigenes Modell: kleiner goldener Löwe mit elektrischer Mähne und einer
- * leuchtenden Glühbirne an der Schwanzspitze. Aus Grundformen gebaut (keine Datei nötig),
- * mit eigener Bewegung: gehen, rennen, springen, atmen, Mähne knistert.
- * Maße in Metern, Füße auf y = 0, Blick nach +z.
+ * Blëtz – junger Blitz-Löwe. Körper als eine weiche, zusammenhängende Fläche mit Fellfarben und Knochen
+ * (bletz_modell.ts), leuchtende Blitz-Locken in Mähne und Schwanzquaste, große ausdrucksstarke Augen.
+ * Eigene Bewegung: gehen (Kreuzgang), rennen (Galopp mit Rückenbiegung), springen, atmen, blinzeln,
+ * Mähne knistert, Stauchung/Streckung, Umfallen (Augen zu), Aufladen (Duckhaltung, Leuchten, Funken).
+ * Maße in Metern, Füße auf y = 0, Blick nach +z. Zeichenaufrufe: Körper, Leuchten, Augen, Funken (4).
  */
 export class Bletz {
   root: TransformNode; meshes: Mesh[] = [];
-  private body: TransformNode; private head: TransformNode; private legs: TransformNode[] = []; private tail: TransformNode[] = [];
-  private maneMat: PBRMaterial; private bulbMat: StandardMaterial; private light: PointLight | null = null;
-  private phase = 0; private t = 0; private flashT = 0; private air = 0;
+  private nodes: TransformNode[] = [];
+  private body: TransformNode; private head: TransformNode; private legs: TransformNode[][] = []; private tail: TransformNode[] = [];
+  private eyes: Mesh; private glowMat: PBRMaterial; private sparks: Mesh; private sparkMat: StandardMaterial;
+  private light: PointLight | null = null;
+  private phase = 0; private t = 0; private flashT = 0; private air = 0; private blinkT = 2.5; private sparkT = 0;
   /** Stauchung/Streckung (Landung, Absprung) als gedämpfte Feder, Umfallen, Aufladen */ private sq = 0; private sqV = 0; private fall = 0; private spin = 0;
+  /** Messwerte für Tests: Eckpunkte gesamt, Bauzeit der Form in ms */ readonly stats: { vertices: number; buildMs: number };
 
   constructor(private scene: Scene, withLight: boolean) {
-    const fur = this.pbr('fell', new Color3(0.78, 0.42, 0.1), 0.8);
-    const cream = this.pbr('fell_hell', new Color3(0.95, 0.8, 0.55), 0.85);
-    const dark = this.pbr('dunkel', new Color3(0.1, 0.07, 0.05), 0.4);
-    const white = this.pbr('augen', new Color3(0.97, 0.97, 0.95), 0.2);
-    const paw = this.pbr('pfote', new Color3(0.45, 0.24, 0.07), 0.9);
-    this.maneMat = this.pbr('maehne', new Color3(1, 0.72, 0.05), 0.45); this.maneMat.emissiveColor = new Color3(1, 0.5, 0.02);
-    this.bulbMat = new StandardMaterial('gluehbirne', scene); this.bulbMat.disableLighting = true; this.bulbMat.emissiveColor = new Color3(1, 0.96, 0.7);
-    const eyeGlow = new StandardMaterial('augenglanz', scene); eyeGlow.disableLighting = true; eyeGlow.emissiveColor = new Color3(0.5, 0.9, 1);
-
+    const form = bletzForm();
     this.root = new TransformNode('bletz', scene);
-    this.body = this.node('rumpf', this.root, 0, 0, 0);
-    // Rumpf, Bauch, Brust
-    this.sphere('rumpf_m', this.body, fur, [0, 0.62, 0], [0.5, 0.46, 0.95]);
-    this.sphere('bauch', this.body, cream, [0, 0.55, 0.02], [0.4, 0.34, 0.8]);
-    this.sphere('brust', this.body, cream, [0, 0.7, 0.36], [0.3, 0.32, 0.22]);
-    // Blitz-Zeichen auf beiden Flanken (leuchtend)
-    const boltMat = new StandardMaterial('blitzzeichen', scene); boltMat.disableLighting = true; boltMat.emissiveColor = new Color3(1, 0.92, 0.35); boltMat.backFaceCulling = false;
-    const bolt = [[0.03, 0.17], [0.1, 0.17], [0.03, 0.02], [0.1, 0.02], [-0.07, -0.19], [-0.01, -0.04], [-0.08, -0.04]];
-    for (const sgn of [1, -1]) {
-      const m = MeshBuilder.CreatePolygon('blitzzeichen', { shape: bolt.map(([u, v]) => new Vector3(-v * sgn, 0, u)), sideOrientation: 2 }, scene, earcut);
-      m.parent = this.body; m.material = boltMat; m.rotation.z = -sgn * Math.PI / 2; m.position.set(sgn * 0.252, 0.64, -0.02); m.scaling.setAll(0.9); this.meshes.push(m);
-    }
-    // Beine (Drehpunkt an der Hüfte): vorne links/rechts, hinten links/rechts
-    for (const [x, z] of [[0.15, 0.3], [-0.15, 0.3], [0.15, -0.3], [-0.15, -0.3]]) {
-      const hip = this.node('huefte', this.body, x, 0.55, z);
-      const leg = MeshBuilder.CreateCapsule('bein', { height: 0.52, radius: 0.075, tessellation: 10, capSubdivisions: 3 }, scene);
-      leg.parent = hip; leg.position.y = -0.24; leg.material = fur; this.meshes.push(leg);
-      this.sphere('pfote', hip, paw, [0, -0.5, 0.03], [0.17, 0.09, 0.22]);
-      this.legs.push(hip);
-    }
-    // Kopf
-    this.head = this.node('kopf', this.body, 0, 0.9, 0.5);
-    this.sphere('kopf_m', this.head, fur, [0, 0, 0], [0.42, 0.4, 0.4]);
-    this.sphere('schnauze', this.head, cream, [0, -0.07, 0.17], [0.22, 0.15, 0.18]);
-    this.sphere('kinn', this.head, cream, [0, -0.14, 0.12], [0.14, 0.08, 0.1]);
-    this.sphere('nase', this.head, dark, [0, -0.02, 0.26], [0.08, 0.055, 0.05]);
-    for (const s of [1, -1]) {
-      this.sphere('auge', this.head, white, [0.085 * s, 0.05, 0.165], [0.085, 0.095, 0.05]);
-      this.sphere('pupille', this.head, dark, [0.088 * s, 0.045, 0.19], [0.05, 0.065, 0.02]);
-      this.sphere('glanz', this.head, eyeGlow, [0.075 * s, 0.07, 0.2], [0.018, 0.018, 0.01]);
-      this.sphere('ohr', this.head, fur, [0.14 * s, 0.17, -0.02], [0.11, 0.11, 0.05]);
-      this.sphere('ohr_innen', this.head, cream, [0.14 * s, 0.165, 0.0], [0.06, 0.06, 0.02]);
-    }
-    // Mähne: zwei Kränze aus Zacken, wie Blitze nach außen
-    for (let ring = 0; ring < 2; ring++) {
-      const n = ring ? 13 : 16, r0 = ring ? 0.2 : 0.17, len = ring ? 0.2 : 0.26;
-      for (let i = 0; i < n; i++) {
-        const a = (i + ring * 0.5) / n * Math.PI * 2, dir = new Vector3(Math.cos(a), Math.sin(a), ring ? -0.15 : -0.55).normalize();
-        const cone = MeshBuilder.CreateCylinder('maehne', { height: len, diameterTop: 0, diameterBottom: ring ? 0.1 : 0.13, tessellation: 5 }, scene);
-        cone.parent = this.head; cone.material = this.maneMat; this.meshes.push(cone);
-        cone.position.set(dir.x * r0, dir.y * r0 + 0.01, -0.06 + dir.z * r0 * 0.4).addInPlace(dir.scale(len / 2));
-        const q = new Quaternion(); Quaternion.FromUnitVectorsToRef(Vector3.Up(), dir, q); cone.rotationQuaternion = q;
-      }
-    }
-    // Schwanz: drei Glieder, nach oben geschwungen, Glühbirne an der Spitze
-    let parent: TransformNode = this.node('schwanz', this.body, 0, 0.66, -0.44);
-    for (let i = 0; i < 3; i++) {
-      const seg = MeshBuilder.CreateCylinder('schwanzglied', { height: 0.2, diameter: 0.055 - i * 0.008, tessellation: 8 }, scene);
-      seg.parent = parent; seg.position.y = 0.1; seg.material = fur; this.meshes.push(seg);
-      parent.rotation.x = i === 0 ? -2.2 : 0.6; this.tail.push(parent);
-      parent = this.node('schwanzgelenk', parent, 0, 0.2, 0);
-    }
-    this.sphere('quaste', parent, this.maneMat, [0, 0.02, 0], [0.1, 0.1, 0.1]);
-    this.sphere('birne', parent, this.bulbMat, [0, 0.11, 0], [0.13, 0.15, 0.13]);
-    this.sphere('fassung', parent, dark, [0, 0.04, 0], [0.07, 0.05, 0.07]);
+    // Knochen als Knoten (für Anhänge wie Augen) und als Skelett (für die weiche Haut)
+    const skel = new Skeleton('bletz_skelett', 'bletz_skelett', scene), bones: Bone[] = [];
+    BONES.forEach(d => {
+      const par = d.parent >= 0 ? BONES[d.parent].pos : [0, 0, 0];
+      const n = new TransformNode('bletz_' + d.name, scene); n.parent = d.parent >= 0 ? this.nodes[d.parent] : this.root;
+      n.position.set(d.pos[0] - par[0], d.pos[1] - par[1], d.pos[2] - par[2]); n.rotation.setAll(0); this.nodes.push(n);
+      const b = new Bone(d.name, skel, d.parent >= 0 ? bones[d.parent] : null, Matrix.Translation(n.position.x, n.position.y, n.position.z));
+      b.linkTransformNode(n); bones.push(b);
+    });
+    this.body = this.nodes[B.rumpf]; this.head = this.nodes[B.kopf];
+    this.legs = LEG_BONES.map(ids => ids.map(i => this.nodes[i])); this.tail = TAIL_BONES.map(i => this.nodes[i]);
+
+    // Fell: Farbe je Eckpunkt, Samtglanz (Sheen) an den Rändern wie bei Fell, matte Oberfläche
+    const fur = new PBRMaterial('bletz_fell', scene);
+    fur.albedoColor = new Color3(1, 1, 1); fur.roughness = 0.88; fur.metallic = 0; fur.metallicF0Factor = 0.35; fur.environmentIntensity = 0.95;
+    fur.sheen.isEnabled = true; fur.sheen.color = new Color3(1, 0.84, 0.55); fur.sheen.intensity = 0.9; fur.sheen.roughness = 0.4;
+    this.skinned('bletz_koerper', form.body, skel, fur);
+
+    // Leucht-Locken: Grundfarbe je Eckpunkt, Leuchten wächst zur Spitze hin (Verlaufs-Textur über uv.y)
+    this.glowMat = new PBRMaterial('bletz_leuchten', scene);
+    this.glowMat.albedoColor = new Color3(1, 1, 1); this.glowMat.roughness = 0.45; this.glowMat.metallic = 0;
+    this.glowMat.emissiveTexture = this.gradient(); this.glowMat.emissiveColor = new Color3(1, 1, 1); this.glowMat.emissiveIntensity = 1.6;
+    this.glowMat.sheen.isEnabled = true; this.glowMat.sheen.color = new Color3(1, 0.9, 0.5); this.glowMat.sheen.intensity = 0.6;
+    this.skinned('bletz_locken', form.glow, skel, this.glowMat);
+
+    // Augen: zwei Augäpfel mit gemalter Iris (elektrisch blau), glänzend; Blinzeln über die Höhe
+    this.eyes = this.makeEyes(); this.meshes.push(this.eyes);
+    // Funken zwischen den Locken (knistern, beim Aufladen mehr)
+    this.sparkMat = new StandardMaterial('bletz_funken', scene); this.sparkMat.disableLighting = true; this.sparkMat.emissiveColor = new Color3(0.75, 0.95, 1); this.sparkMat.backFaceCulling = false;
+    this.sparks = new Mesh('bletz_funken', scene); this.sparks.parent = this.head; this.sparks.material = this.sparkMat;
+    this.sparkGeo(true); this.meshes.push(this.sparks);
+
     if (withLight) {
-      this.light = new PointLight('birnenlicht', Vector3.Zero(), scene); this.light.parent = parent; this.light.position.y = 0.12;
-      this.light.diffuse = new Color3(1, 0.9, 0.6); this.light.range = 5; this.light.intensity = 0.8;
+      this.light = new PointLight('birnenlicht', Vector3.Zero(), scene); this.light.parent = this.tail[this.tail.length - 1];
+      this.light.diffuse = new Color3(1, 0.85, 0.45); this.light.range = 5; this.light.intensity = 0.8;
     }
     for (const m of this.meshes) { m.isPickable = false; m.receiveShadows = true; }
+    this.sparks.receiveShadows = false;
+    this.stats = { vertices: this.meshes.reduce((a, m) => a + m.getTotalVertices(), 0), buildMs: form.ms };
   }
 
-  private pbr(name: string, c: Color3, rough: number) { const m = new PBRMaterial(name, this.scene); m.albedoColor = c; m.roughness = rough; m.metallic = 0; return m; }
-  private node(name: string, parent: TransformNode, x: number, y: number, z: number) { const n = new TransformNode(name, this.scene); n.parent = parent; n.position.set(x, y, z); return n; }
-  private sphere(name: string, parent: TransformNode, mat: PBRMaterial | StandardMaterial, p: number[], s: number[]) {
-    const m = MeshBuilder.CreateSphere(name, { diameter: 1, segments: 12 }, this.scene);
-    m.parent = parent; m.position.set(p[0], p[1], p[2]); m.scaling.set(s[0], s[1], s[2]); m.material = mat; this.meshes.push(m); return m;
+  private skinned(name: string, d: MeshData, skel: Skeleton, mat: PBRMaterial) {
+    const m = new Mesh(name, this.scene); const vd = new VertexData();
+    vd.positions = d.positions; vd.normals = d.normals; vd.colors = d.colors; vd.indices = d.indices; if (d.uvs) vd.uvs = d.uvs;
+    vd.matricesIndices = d.mi; vd.matricesWeights = d.mw; vd.applyToMesh(m, false);
+    m.parent = this.root; m.skeleton = skel; m.numBoneInfluencers = 4; m.material = mat; m.hasVertexAlpha = false;
+    m.alwaysSelectAsActiveMesh = true; // Haut bewegt sich über die Ruhe-Hülle hinaus (Salto, Umfallen)
+    this.meshes.push(m); return m;
+  }
+
+  /** Verlauf für das Leuchten: Wurzel dunkel → Glut → gelb → fast weiß an der Spitze */
+  private gradient() {
+    const N = 32, data = new Uint8Array(N * 4 * 4);
+    const stops: [number, number, number, number][] = [[0, 0, 0, 0], [0.4, 0.25, 0.05, 0.0], [0.65, 0.9, 0.38, 0.02], [0.88, 1, 0.7, 0.12], [1, 1, 0.9, 0.45]];
+    for (let y = 0; y < N; y++) {
+      const t = y / (N - 1); let i = 0; while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
+      const [t0, r0, g0, b0] = stops[i], [t1, r1, g1, b1] = stops[i + 1], u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+      for (let x = 0; x < 4; x++) { const o = (y * 4 + x) * 4; data[o] = 255 * (r0 + (r1 - r0) * u); data[o + 1] = 255 * (g0 + (g1 - g0) * u); data[o + 2] = 255 * (b0 + (b1 - b0) * u); data[o + 3] = 255; }
+    }
+    const tex = RawTexture.CreateRGBATexture(data, 4, N, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);
+    tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE; tex.name = 'bletz_leuchtverlauf';
+    return tex;
+  }
+
+  private makeEyes() {
+    const tex = new DynamicTexture('bletz_augen', { width: 128, height: 128 }, this.scene, true);
+    const g = tex.getContext() as CanvasRenderingContext2D, c = 64;
+    g.fillStyle = '#f6f3ec'; g.fillRect(0, 0, 128, 128);
+    // Lidrand: dunkler Ring außen (wirkt wie Wimpernlinie, gibt dem Blick Kontur)
+    const rim = g.createRadialGradient(c, c, 50, c, c, 64); rim.addColorStop(0, 'rgba(60,30,15,0)'); rim.addColorStop(0.45, 'rgba(60,30,15,0.85)'); rim.addColorStop(1, 'rgba(40,20,10,1)');
+    g.fillStyle = rim; g.fillRect(0, 0, 128, 128);
+    const ir = 45, iris = g.createRadialGradient(c, c + 2, 8, c, c, ir);
+    iris.addColorStop(0, '#fff2a0'); iris.addColorStop(0.3, '#7fe6ff'); iris.addColorStop(0.7, '#1aa6e8'); iris.addColorStop(1, '#0a3f7a');
+    g.fillStyle = iris; g.beginPath(); g.arc(c, c, ir, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#06284d'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#071322'; g.beginPath(); g.ellipse(c, c, 17, 21, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(c - 14, c - 16, 10, 9, -0.4, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(c + 13, c + 13, 4, 0, Math.PI * 2); g.fill();
+    tex.update(); tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    const mat = new PBRMaterial('bletz_augen', this.scene);
+    mat.albedoTexture = tex; mat.roughness = 0.12; mat.metallic = 0; mat.emissiveTexture = tex; mat.emissiveColor = new Color3(0.28, 0.28, 0.28);
+    mat.clearCoat.isEnabled = true; mat.clearCoat.intensity = 0.8; mat.clearCoat.roughness = 0.05;
+    const parts: Mesh[] = [];
+    const hp = BONES[B.kopf].pos;
+    EYES.pos.forEach((p, i) => {
+      const s = MeshBuilder.CreateSphere('auge', { diameter: EYES.r * 2, segments: 16 }, this.scene);
+      // planare Projektion nach vorne (+z): Iris sitzt vorn, leicht nach außen gedreht
+      const pos = s.getVerticesData(VertexBuffer.PositionKind)!, uv: number[] = [];
+      for (let k = 0; k < pos.length; k += 3) uv.push(0.5 + pos[k] / (EYES.r * 2) * 1.05, 0.5 + pos[k + 1] / (EYES.r * 2) * 1.05);
+      s.setVerticesData(VertexBuffer.UVKind, uv);
+      s.rotation.y = (i ? -1 : 1) * 0.16; s.position.set(p[0] - hp[0], p[1] - hp[1], p[2] - hp[2]); s.bakeCurrentTransformIntoVertices();
+      parts.push(s);
+    });
+    const eyes = Mesh.MergeMeshes(parts, true)!; eyes.name = 'bletz_augen';
+    eyes.material = mat; eyes.parent = this.head;
+    // Drehpunkt zum Blinzeln: Augenhöhe
+    const ey = EYES.pos[0][1] - hp[1]; eyes.setPivotPoint(new Vector3(0, ey, 0));
+    return eyes;
+  }
+
+  /** Funken-Netz: drei Zickzack-Bögen zwischen den Locken (zufällig neu bei jedem Knistern) */
+  private sparkGeo(first = false) {
+    const pos: number[] = [], ind: number[] = [], R = () => Math.random();
+    for (let a = 0; a < 3; a++) {
+      const ang = R() * Math.PI * 2, r = 0.27 + R() * 0.08, z0 = -0.04 - R() * 0.12;
+      let x = Math.cos(ang) * r, y = 0.04 + Math.sin(ang) * r, z = z0; const dA = (R() < 0.5 ? 1 : -1) * (0.5 + R() * 0.5);
+      for (let s = 0; s <= 6; s++) {
+        const an = ang + dA * s / 6, rr = r + (R() - 0.5) * 0.06;
+        x = Math.cos(an) * rr; y = 0.04 + Math.sin(an) * rr; z = z0 + (R() - 0.5) * 0.06;
+        const w = 0.011 * (1 - Math.abs(s - 3) / 4.5);
+        const b = pos.length / 3; pos.push(x - w, y, z, x + w, y, z, x, y + w, z, x, y - w, z);
+        if (s > 0) ind.push(b - 4, b, b - 3, b - 3, b, b + 1, b - 2, b + 2, b - 1, b - 1, b + 2, b + 3);
+      }
+    }
+    if (first) { const vd = new VertexData(); vd.positions = pos; vd.indices = ind; vd.applyToMesh(this.sparks, true); }
+    else this.sparks.updateVerticesData(VertexBuffer.PositionKind, pos);
   }
 
   /** Blitz-Aufladung sichtbar machen (z. B. beim ZAP) */
@@ -104,7 +149,7 @@ export class Bletz {
   /** Absprung: Streckung; Doppelsprung = Salto */
   jump(double = false) { this.sqV += 4; if (double) { this.spin = Math.PI * 2; this.flashT = 0.5; } }
 
-  /** Bewegung pro Bild: speed in m/s, grounded = steht auf dem Boden; extra: Fallgeschwindigkeit, umgeworfen, Aufladung */
+  /** Bewegung pro Bild: speed in m/s, grounded = steht auf dem Boden; extra: Fallgeschwindigkeit, umgeworfen, Aufladung, im Netz */
   animate(dt: number, speed: number, grounded: boolean, extra: { vy?: number; down?: number; charge?: number; netted?: boolean } = {}) {
     this.t += dt; this.flashT = Math.max(0, this.flashT - dt);
     // Feder für Stauchung (dt-unabhängig in kleinen Schritten)
@@ -113,31 +158,62 @@ export class Bletz {
     this.body.scaling.set(1 - st * 0.5, 1 + st, 1 - st * 0.5);
     this.fall += ((extra.down ?? 0) - this.fall) * (1 - Math.exp(-dt * 9));
     if (this.spin > 0) this.spin = Math.max(0, this.spin - dt * 14);
-    const ch = extra.charge ?? 0;
+    const ch = extra.charge ?? 0, net = extra.netted ? 1 : 0;
     this.air += ((grounded ? 0 : 1) - this.air) * Math.min(1, dt * 10);
-    const move = Math.min(1, speed / 1.5), run = Math.max(0, Math.min(1, (speed - 4.5) / 3));
-    this.phase += dt * (speed * 2.6 + 0.001);
-    const amp = (0.55 + run * 0.35) * move * (1 - this.air), s = Math.sin(this.phase);
-    // Diagonalgang (vorne links + hinten rechts zusammen), beim Rennen Galopp-ähnlich
-    const sw = [s, -s, run > 0.5 ? s : -s, run > 0.5 ? -s : s];
-    this.legs.forEach((l, i) => { const tuck = this.air * (i < 2 ? -0.7 : 0.8); l.rotation.x = sw[i] * amp + tuck; });
-    // Körper wippt, beim Rennen nach vorn geneigt; im Stand atmet er
-    const breathe = Math.sin(this.t * 2.2) * 0.012 * (1 - move);
-    this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.045 * move + breathe;
-    this.body.rotation.x = run * 0.12 - this.air * 0.15 + Math.sin(this.phase * 2) * 0.03 * move - this.spin + ch * 0.12 + Math.sin(this.t * 40) * 0.02 * ch;
+    const move = Math.min(1, speed / 1.5), run = Math.max(0, Math.min(1, (speed - 4.5) / 3)), air = this.air;
+    this.phase += dt * (speed * (2.4 - run * 0.5) + 0.001);
+    const amp = (0.45 + run * 0.4) * move * (1 - air);
+    // Gangarten: Kreuzgang (hinten links, vorne links, hinten rechts, vorne rechts) → Galopp (Paare vorne/hinten)
+    const walkOff = [0.25, 0.75, 0, 0.5], runOff = [0, 0.12, 0.55, 0.67];
+    this.legs.forEach((leg, i) => {
+      const ph = this.phase + Math.PI * 2 * (walkOff[i] + (runOff[i] - walkOff[i]) * run), s = Math.sin(ph), lift = Math.max(0, -Math.cos(ph));
+      const front = i < 2;
+      // im Sprung: Vorderbeine nach vorn, Hinterbeine nach hinten gestreckt; umgefallen: Beine schlaff
+      const tuck = air * (front ? -0.75 : 0.85);
+      leg[0].rotation.x = s * amp + tuck + this.fall * (front ? -0.4 : 0.4) + net * Math.sin(this.t * 17 + i) * 0.3;
+      leg[1].rotation.x = (front ? 1 : 1.1) * lift * amp * 1.5 + air * (front ? 0.9 : 0.5) - ch * (front ? 0 : 0.5);
+      leg[2].rotation.x = -lift * amp * 0.9 - air * 0.6 + (front ? 0 : ch * 0.5);
+      leg[0].rotation.z = this.fall * (i % 2 ? -0.3 : 0.3) * (front ? 1 : 0.6);
+    });
+    // Körper wippt, beim Rennen nach vorn geneigt und mit Rückenbiegung; im Stand atmet er
+    const breathe = Math.sin(this.t * 2.2) * (1 - move);
+    this.body.position.y = Math.abs(Math.cos(this.phase)) * (0.035 + run * 0.03) * move * (1 - air) - ch * 0.08;
+    this.body.rotation.x = run * 0.08 - air * 0.12 + Math.sin(this.phase * 2) * 0.025 * move * (1 - run) - this.spin + ch * 0.1 + Math.sin(this.t * 40) * 0.015 * ch;
     this.body.rotation.z = this.fall * 1.45; this.body.position.x = this.fall * 0.35;
     // Salto um die Körpermitte (0,6 m über den Pfoten) statt um die Füße
     if (this.spin > 0) { const th = -this.spin; this.body.position.y += 0.6 - 0.6 * Math.cos(th); this.body.position.z = -0.6 * Math.sin(th); } else this.body.position.z = 0;
-    this.head.rotation.x = -run * 0.1 + Math.sin(this.phase * 2) * 0.04 * move + Math.sin(this.t * 0.7) * 0.03 * (1 - move);
-    this.head.rotation.y = Math.sin(this.t * 0.45) * 0.25 * (1 - move);
-    // Schwanz schwingt
-    this.tail[0].rotation.z = Math.sin(this.t * 2.4 + this.phase * 0.5) * (0.25 + 0.2 * move);
-    this.tail[1].rotation.x = 0.6 + Math.sin(this.t * 3.1) * 0.15; this.tail[2].rotation.x = 0.6 + Math.sin(this.t * 3.7 + 1) * 0.2 - run * 0.3;
-    // Mähne knistert (flackerndes Leuchten), Glühbirne pulsiert
-    const crackle = 0.45 + 0.25 * Math.sin(this.t * 13) * Math.sin(this.t * 7.3) + (Math.random() < 0.04 ? 0.5 : 0) + this.flashT * 2.5 + ch * (1.5 + Math.random() * 2);
-    this.maneMat.emissiveIntensity = crackle;
-    const glow = 0.85 + 0.15 * Math.sin(this.t * 3) + this.flashT * 1.5; this.bulbMat.emissiveColor.set(glow, glow * 0.96, glow * 0.7);
+    const gal = Math.sin(this.phase + 1.2) * run * (1 - air);
+    this.nodes[B.brust].rotation.x = gal * 0.12 - breathe * 0.01;
+    this.nodes[B.brust].scaling.set(1 + breathe * 0.012, 1 + breathe * 0.015, 1);
+    this.nodes[B.becken].rotation.x = -gal * 0.06;
+    this.nodes[B.hals].rotation.x = -run * 0.12 - gal * 0.08 + air * 0.1 + ch * 0.12;
+    this.head.rotation.x = -run * 0.06 + Math.sin(this.phase * 2) * 0.04 * move * (1 - run) + Math.sin(this.t * 0.7) * 0.04 * (1 - move) - ch * 0.15;
+    this.head.rotation.y = Math.sin(this.t * 0.45) * 0.3 * (1 - move) * (1 - ch);
+    this.head.rotation.z = Math.sin(this.t * 0.31) * 0.06 * (1 - move) + net * Math.sin(this.t * 13) * 0.15;
+    // Schwanz: Welle von der Wurzel zur Spitze, beim Rennen gestreckt, im Sprung hoch
+    for (let i = 0; i < this.tail.length - 1; i++) {
+      const w = this.t * (2.2 + run * 3) - i * 0.7 + this.phase * 0.3;
+      this.tail[i].rotation.y = Math.sin(w) * (0.12 + 0.06 * i) * (1 - run * 0.5);
+      this.tail[i].rotation.x = Math.sin(w * 0.7 + 1) * 0.06 + (run * 0.12 - air * 0.15 + ch * 0.1) * (i < 2 ? 1 : 0.5) + this.fall * 0.2;
+    }
+    // Augen: Blinzeln alle paar Sekunden; umgefallen = zu; aufladen = zusammengekniffen
+    this.blinkT -= dt; if (this.blinkT < -0.14) this.blinkT = 2 + Math.random() * 3.5;
+    const blink = this.blinkT < 0 ? Math.abs(this.blinkT + 0.07) / 0.07 : 1;
+    this.eyes.scaling.y = Math.max(0.08, Math.min(blink, 1 - ch * 0.35, 1 - this.fall * 0.92));
+    // Leuchten: knistert (flackert), Blitz-Aufblitzen, Aufladung
+    const crackle = 1.5 + 0.3 * Math.sin(this.t * 13) * Math.sin(this.t * 7.3) + (Math.random() < 0.04 ? 0.5 : 0) + this.flashT * 2.5 + ch * (1.5 + Math.random() * 1.5);
+    this.glowMat.emissiveIntensity = crackle;
+    // Funken: kurz sichtbar, beim Aufladen/Blitzen ständig
+    this.sparkT -= dt;
+    if (this.sparkT <= 0) {
+      const on = Math.random() < 0.25 + ch * 0.7 + this.flashT;
+      this.sparks.setEnabled(on); if (on) this.sparkGeo();
+      this.sparkT = on ? 0.05 + Math.random() * 0.05 : 0.15 + Math.random() * 0.5;
+    }
+    const sp = 1 + ch * 2 + this.flashT * 3; this.sparkMat.emissiveColor.set(0.6 * sp, 0.85 * sp, sp);
     if (this.light) this.light.intensity = 0.6 + this.flashT * 4 + ch * 3;
   }
+  /** Haltung für Tests: Schulter-/Hüftwinkel der vier Beine (rad) */
+  pose() { return this.legs.map(l => l[0].rotation.x); }
   setEnabled(v: boolean) { this.root.setEnabled(v); if (this.light) this.light.setEnabled(v); }
 }
