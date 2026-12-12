@@ -19,6 +19,12 @@ const DEFS: Record<string, MatDef> = {
   office: { tex: 'grey_plaster', size: 3, tint: new Color3(0.93, 0.88, 0.8), rough: 0.7, bump: 0.5 },
   plaza: { tex: 'rectangular_paving', size: 2.2, tint: new Color3(0.5, 0.5, 0.52), rough: 0.8 }, // dunkles Platzpflaster
   red: { tex: 'grey_plaster', size: 3, tint: new Color3(0.78, 0.1, 0.08), rough: 0.45, bump: 0.3 },
+  house: { tex: 'painted_plaster_wall', size: 3, rough: 0.92, bump: 0.6 },                         // Putz der Wohnhäuser (Tönung je Haus)
+  roofTile: { tex: 'grey_roof_tiles', size: 2.5, tint: new Color3(0.55, 0.56, 0.6), rough: 0.7 },   // dunkle Ziegel/Schiefer wie in Luxemburg üblich
+  metal: { tex: 'corrugated_iron_02', size: 2.5, tint: new Color3(0.72, 0.74, 0.76), rough: 0.55, metal: 0.45 }, // Wellblech der Hallen
+  gravel: { tex: 'gravel_floor', size: 2.5, tint: new Color3(0.72, 0.72, 0.76), rough: 0.95 },                                         // Schotter (Gleise, Feldwege)
+  mud: { tex: 'brown_mud_dry', size: 6, tint: new Color3(0.62, 0.58, 0.53), rough: 1 },                                             // Baustellen-Erde
+  turf: { tex: 'leafy_grass', size: 3, tint: new Color3(0.72, 0.95, 0.62), rough: 0.95 },          // Sportrasen
 };
 
 export class Materials {

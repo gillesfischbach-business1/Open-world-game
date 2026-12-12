@@ -36,19 +36,25 @@ hf = ground.copy(); inside = np.zeros_like(ground, bool); roofed = np.zeros_like
 FURNACE = re.compile(r'^Haut fourneau [AB]$', re.I)
 CANOPY = re.compile(r'^Belval-Université$|^Gare |Bahnsteig', re.I)  # offene Dächer (wie src/world/city.ts isCanopy)
 X = x0 + np.arange(nx) * RES
-for _, name, h, ring in W['B']:
-    if not ring or len(ring) < 6: continue
+for b in W['B']:
+    _, name, h, ring = b[:4]; e = b[4] if len(b) > 4 and b[4] else {}
+    if not ring or len(ring) < 6 or e.get('skip'): continue
+    if e.get('mh', 0) > 2: continue  # schwebende Gebäudeteile (Überbauungen) verdecken den Boden kaum
+    canopy = e.get('k') == 'roof'
+    loops = [ring] + [hl for hl in e.get('h', []) if len(hl) >= 6]  # Innenhöfe: gerade-ungerade-Regel über alle Ringe
     px, pz = np.array(ring[0::2]), np.array(ring[1::2])
+    edges = [(np.array(l[0::2]), np.array(l[1::2])) for l in loops]
     c0, c1 = max(0, int((px.min() - x0) / RES)), min(nx - 1, int((px.max() - x0) / RES) + 1)
     r0, r1 = max(0, int((pz.min() - z0) / RES)), min(nz - 1, int((pz.max() - z0) / RES) + 1)
     xs = X[c0:c1 + 1]
     for r in range(r0, r1 + 1):
-        z = z0 + r * RES; hit = np.zeros(xs.shape, bool); n = len(px)
-        for k in range(n):
-            xi, zi, xj, zj = px[k], pz[k], px[k - 1], pz[k - 1]
-            if (zi > z) != (zj > z):
-                xc = (xj - xi) * (z - zi) / (zj - zi) + xi; hit ^= xs < xc
-        if hit.any() and CANOPY.search(name or ''): roofed[r, c0:c1 + 1] |= hit; continue
+        z = z0 + r * RES; hit = np.zeros(xs.shape, bool)
+        for qx, qz in edges:
+            for k in range(len(qx)):
+                xi, zi, xj, zj = qx[k], qz[k], qx[k - 1], qz[k - 1]
+                if (zi > z) != (zj > z):
+                    xc = (xj - xi) * (z - zi) / (zj - zi) + xi; hit ^= xs < xc
+        if hit.any() and (canopy or CANOPY.search(name or '')): roofed[r, c0:c1 + 1] |= hit; continue
         if FURNACE.search(name or ''): break  # Hochofen ist eine offene Anlage, kein Block (src/world/furnace.ts)
         if hit.any():
             seg = hf[r, c0:c1 + 1]; base = ground[r, c0:c1 + 1].min()

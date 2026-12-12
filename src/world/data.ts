@@ -3,16 +3,24 @@
  * Koordinaten in Metern: x = Osten, z = Süden, y = oben. Ursprung = Bahnhof Belval-Université.
  */
 export type Flat = number[]; // [x0,z0,x1,z1,…]
-export interface Road { t: string; nm?: string; hw: number; ln: number; ow: number; br: number; tu: number; vmax: number; p: number[] /* x,z,höhenversatz … */ }
+/**
+ * Straßenabschnitt (zwischen Kreuzungen). t: n = Hauptstraße, v = Ortsstraße, ra = Kreisverkehr, r = Auffahrt, s = Zufahrt/Parkplatz.
+ * ln = Spuren, sw = Gehweg (1 rechts, 2 links, 3 beidseitig), mk = Markierung, nd = nicht für Durchgangsverkehr
+ */
+export interface Road { t: string; nm?: string; hw: number; ln: number | number[]; ow: number; br: number; tu: number; vmax: number; sw?: number; mk?: number; nd?: number; p: number[] /* x,z,höhenversatz … */ }
+/** Zusatzangaben eines Gebäudes: Innenhöfe, Sockelhöhe (Gebäudeteil), Dachform, Art, Farbe, Geschosse, nur Fußabdruck, Höhe bis First */
+export interface BuildingExt { h?: Flat[]; mh?: number; rf?: string; k?: string; c?: string; l?: number; skip?: 1; hr?: 1 }
+/** Fußweg-Zusatz: Breite, Brücke mit Höhenversatz je Punkt, als Gehweg einer Straße kartiert */
+export interface PathExt { w?: number; br?: 1; o?: number[]; sw?: 1 }
 export interface WorldData {
   area: { x0: number; z0: number; x1: number; z1: number };
   terrain: { x0: number; z0: number; step: number; nx: number; nz: number; h: number[]; ofs?: number };
-  B: [string, string, number, Flat][]; // Gebäude: id, Name, Höhe, Grundriss
+  B: ([string, string, number, Flat] | [string, string, number, Flat, BuildingExt])[]; // Gebäude: id, Name, Höhe, Grundriss, Zusatz
   P: [string, string | null, number, number, number | null][]; // Orte: Name, Gebäude, x, z, Etage
   G: Flat[]; W: Flat[]; // Grünflächen, Wasser
-  PA: [string, Flat][]; // Fußwege
+  PA: ([string, Flat] | [string, Flat, PathExt])[]; // Fußwege: foot, ped, path, cycle, steps, track
   roads: Road[];
-  rail: { nm: string; p: number[] }[];
+  rail: { nm: string; p: number[]; br?: number }[];
   osm: { pts: Record<string, number[][]>; areas: Record<string, Flat[]>; lines: Record<string, Flat[]> };
 }
 

@@ -69,10 +69,11 @@ export async function buildProps(w: WorldData, scene: Scene, height: H, lite = f
   // Straßenlaternen alle ~32 m an Straßen (versetzt am Rand)
   try {
     const lamp = modernLamp(scene), spots: [number, number, number, number][] = [];
-    for (const rd of w.roads) { if (rd.tu || rd.br) continue; let acc = 0; for (let i = 0; i + 5 < rd.p.length; i += 3) { const ax = rd.p[i], az = rd.p[i + 1], bx = rd.p[i + 3], bz = rd.p[i + 4], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue; const nx = -(bz - az) / L, nz = (bx - ax) / L, off = Math.max(2.2, rd.hw) + 1.2;
+    for (const rd of w.roads) { if (rd.tu || rd.br || rd.nd) continue; let acc = 0; for (let i = 0; i + 5 < rd.p.length; i += 3) { const ax = rd.p[i], az = rd.p[i + 1], bx = rd.p[i + 3], bz = rd.p[i + 4], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue; const nx = -(bz - az) / L, nz = (bx - ax) / L, off = Math.max(2.2, rd.hw) + 1.2;
       for (let s = (32 - acc % 32) % 32; s < L; s += 32) { const x = ax + (bx - ax) * s / L + nx * off, z = az + (bz - az) * s / L + nz * off; spots.push([x, height(x, z) + 0.15, z, Math.atan2(-nx, -nz)]); } acc += L; } }
-    out.push(...place(lamp, spots.slice(0, 900), 120 * far));
-    for (const s of spots.slice(0, 900)) lampSpots.push([s[0] + Math.sin(s[3]) * 1.8, s[2] + Math.cos(s[3]) * 1.8]); // Lichtkegel unter dem Leuchtenkopf
+    const nLamps = lite ? 900 : 1400; // Kunst-Abnahme: nachts sonst zu dunkle Lücken
+    out.push(...place(lamp, spots.slice(0, nLamps), 120 * far));
+    for (const s of spots.slice(0, nLamps)) lampSpots.push([s[0] + Math.sin(s[3]) * 1.8, s[2] + Math.cos(s[3]) * 1.8]); // Lichtkegel unter dem Leuchtenkopf
   } catch (e) { console.warn('Laternen', e); }
   // Bänke aus OSM
   try {

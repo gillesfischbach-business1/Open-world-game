@@ -113,8 +113,9 @@ def terrain():
 # ---------------- Gebäude ----------------
 def buildings():
     prims = {}; roof = Prim('Dach')
-    for bid, name, hraw, ring in W['B']:
-        if not ring or len(ring) < 6: continue
+    for b in W['B']:
+        bid, name, hraw, ring = b[:4]; e = b[4] if len(b) > 4 and b[4] else {}
+        if not ring or len(ring) < 6 or e.get('skip'): continue
         n = len(ring) // 2; base = min(height(ring[2 * k], ring[2 * k + 1]) for k in range(n)); hgt = max(3.5, hraw); top = base + hgt
         pr = prims.setdefault(style(name, hgt), Prim(style(name, hgt)))
         ccw = area2(ring) > 0; u0 = 0.0

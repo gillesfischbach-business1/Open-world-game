@@ -23,7 +23,7 @@ export class Environment {
     scene.environmentTexture = hdr; scene.environmentIntensity = 0.9;
     const sky = scene.createDefaultSkybox(hdr, true, 6000, 0, false); if (sky) sky.infiniteDistance = true;
     scene.clearColor = new Color4(0.6, 0.7, 0.85, 1);
-    const hemi = new HemisphericLight('himmelslicht', new Vector3(0, 1, 0), scene); hemi.intensity = 0.45; hemi.groundColor = new Color3(0.25, 0.22, 0.2);
+    const hemi = new HemisphericLight('himmelslicht', new Vector3(0, 1, 0), scene); hemi.intensity = 0.85; hemi.groundColor = new Color3(0.35, 0.33, 0.3); // Kunst-Abnahme: Schattenseiten nicht zu dunkel
     this.sun = new DirectionalLight('sonne', new Vector3(-0.5, -0.8, 0.35).normalize(), scene);
     this.sun.intensity = 3.2; this.sun.diffuse = new Color3(1, 0.95, 0.86);
     if (P.shadows > 0) {

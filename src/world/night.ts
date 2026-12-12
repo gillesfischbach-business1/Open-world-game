@@ -62,6 +62,6 @@ export class NightLights {
     for (const m of this.bulbMats) m.emissiveColor.set(n * 4, n * 3.2, n * 2);
     if (this.sky) this.sky.environmentIntensity = 1 - n * 0.93;
     const f = 1 - n * 0.85; this.scene.fogColor.set(0.72 * f, 0.78 * f, 0.86 * f + n * 0.04);
-    const hemi = this.scene.getLightByName('himmelslicht'); if (hemi) hemi.intensity = 0.45 * (1 - n * 0.82); // Umgebungslicht nachts schwach (Mondlicht)
+    const hemi = this.scene.getLightByName('himmelslicht'); if (hemi) hemi.intensity = 0.85 * (1 - n * 0.88); // Umgebungslicht nachts schwach (Mondlicht)
   }
 }

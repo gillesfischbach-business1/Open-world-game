@@ -66,14 +66,14 @@ try {
     const count = re => names.filter(n => re.test(n)).length;
     const inst = re => s.meshes.filter(m => re.test(m.name)).reduce((a, m) => a + (m.thinInstanceCount || 0), 0);
     return {
-      gelaende: count(/^gelaende$/), strassen: count(/^strassen$/), gehwege: count(/^gehwege$/), plaetze: count(/^plaetze$/), ueberwege: count(/^ueberwege$/),
+      gelaende: count(/^gelaende$/), strassen: count(/^strassen$/), gehwege: count(/^gehwege$/), plaetze: count(/^boden_plaza$/), cafe: count(/^cafe_/), tueren: count(/^(haustueren|tuerrahmen)$/), ueberwege: count(/^ueberwege$/),
       waende: count(/^waende_/), fenster: count(/^fenster$/), hochofenRost: count(/^hochofen_rost$/), cowper: count(/^hochofen_cowper$/),
       bahnhof: count(/^bahnhofsdach$/), ampeln: count(/^ampel_licht\d$/), rahmen: inst(/^fensterrahmen@/), baeume: inst(/^baum@/), laternen: inst(/^street_lamp_mast@/),
       menschen: window.__letz.people.list.length, autos: window.__letz.traffic.cars.length,
       autoLack: s.meshes.filter(m => m.name === 'lack' && m.isEnabled()).length, autoRaeder: s.transformNodes.filter(t => /^wheel-front-left/.test(t.name)).length,
     };
   });
-  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 10000, baeume: 300, laternen: 300, menschen: 10, autos: 5, autoLack: 5, autoRaeder: 5 };
+  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, cafe: 6, tueren: 2, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 10000, baeume: 300, laternen: 300, menschen: 10, autos: 5, autoLack: 5, autoRaeder: 5 };
   for (const [k, min] of Object.entries(need)) check(`Welt: ${k}`, world[k] >= min, `${world[k]} (mind. ${min})`);
 
   // Thin-Instances: jedes Viertel darf nur eigene, nahe Positionen zeichnen (Fehler vom 28.11.: geteilte Geometrie)
@@ -145,6 +145,22 @@ try {
   });
   check('Menschen: drehen den Kopf zu Blëtz', Math.abs(npc.look ?? 0) > 0.3 && npc.bones > 0, npc.fehler ?? `Blickwinkel ${(npc.look ?? 0).toFixed(2)} rad, ${npc.bones} Knochen gedreht`);
   check('Menschen: springen vor Auto zur Seite', !!npc.dodge && Math.abs(npc.off ?? 0) > 1, npc.fehler ?? `Ausweichen ${(npc.off ?? 0).toFixed(1)} m`);
+  // Café „Kojot Kachkéis“: durch die Tür hineinlaufen, Speisekarte mit E öffnen und bestellen
+  await C.page.evaluate(async () => {
+    const L = window.__letz, P = L.player, V = P.position.constructor, d = L.cafeDoor;
+    P.ctrl.setPosition(new V(d.x - Math.sin(d.yaw) * 2.5, P.position.y + 2, d.z - Math.cos(d.yaw) * 2.5)); await new Promise(r => setTimeout(r, 1500));
+    P.camYaw = d.yaw + Math.PI; // W läuft in Blickrichtung = senkrecht durch die Türmitte
+  });
+  await C.page.keyboard.down('KeyW'); await C.page.waitForFunction(() => { const L = window.__letz, p = L.player.position; const d = L.cafeDoor; return L.cafe.inside(p.x, p.z) && (p.x - d.x) * Math.sin(d.yaw) + (p.z - d.z) * Math.cos(d.yaw) > 4; }, null, { timeout: 30000, polling: 250 }).catch(() => {});
+  await C.page.keyboard.up('KeyW');
+  const inCafe = await C.page.evaluate(() => { const L = window.__letz, p = L.player.position; return { inside: L.cafe.inside(p.x, p.z), dist: Math.hypot(p.x - L.cafe.menuSpot.x, p.z - L.cafe.menuSpot.z) }; });
+  check('Café: begehbar (durch die Tür hinein)', inCafe.inside, `${inCafe.inside ? 'drinnen' : 'draußen'}, ${inCafe.dist.toFixed(1)} m bis zur Speisekarte`);
+  await C.page.evaluate(() => { const L = window.__letz, P = L.player, m = L.cafe.menuSpot; P.ctrl.setPosition(new P.position.constructor(m.x, P.position.y, m.z)); });
+  await C.page.waitForTimeout(800); await C.page.keyboard.press('KeyE'); await C.page.waitForTimeout(800);
+  const menu = await C.page.evaluate(() => { const t = document.querySelector('.talk.on'); const n = t ? t.querySelectorAll('.ch button').length : 0; t?.querySelector('.ch button')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return { open: !!t && /Speisekaart/.test(t.textContent), n }; });
+  await C.page.waitForTimeout(500);
+  const ordered = await C.page.evaluate(() => [...document.querySelectorAll('.toast')].some(t => /Appetit/.test(t.textContent)));
+  check('Café: Speisekarte mit E, Bestellung', menu.open && menu.n >= 6 && ordered, `Karte ${menu.open ? 'offen' : 'zu'}, ${menu.n} Knöpfe, Bestellung ${ordered ? 'bestätigt' : 'fehlt'}`);
   check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));
   await C.ctx.close();
 

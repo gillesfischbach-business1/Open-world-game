@@ -24,7 +24,7 @@ export class Network {
       const x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), s = new Float32Array(n);
       for (let i = 0; i < n; i++) { x[i] = r.p[i * 3]; z[i] = r.p[i * 3 + 1]; y[i] = height(x[i], z[i]) + (r.p[i * 3 + 2] || 0) + 0.06; if (i) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]); }
       if (s[n - 1] < 8) continue;
-      this.paths.push({ id: this.paths.length, x, y, z, s, len: s[n - 1], hw: Math.max(2.2, r.hw), oneway: !!r.ow, walk: true, drive: true, foot: false, vmax: Math.min(r.vmax || 50, 70), link: [[], []] });
+      this.paths.push({ id: this.paths.length, x, y, z, s, len: s[n - 1], hw: Math.max(2.2, r.hw), oneway: !!r.ow, walk: r.sw !== 0 || (r.t !== 'n' && r.t !== 'ra'), drive: r.t !== 's' || !r.nd, foot: false, vmax: Math.min(r.vmax || 50, 70), link: [[], []] });
     }
     // Fußwege (nur für Fußgänger, mittig begehbar); lange Abschnitte in 3-m-Schritte teilen
     for (const [, f] of w.PA) {

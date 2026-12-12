@@ -1,4 +1,4 @@
-import { Scene, Vector3, HavokPlugin, WebRequest, PBRMaterial, type AbstractMesh, type BaseTexture, type Mesh } from '@babylonjs/core';
+import { Scene, Vector3, HavokPlugin, WebRequest, PBRMaterial, type StandardMaterial, type AbstractMesh, type BaseTexture, type Mesh } from '@babylonjs/core';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { createEngine } from './core/engine';
@@ -15,12 +15,14 @@ import { loadWorld, makeHeight } from './world/data';
 import { Materials } from './world/materials';
 import { buildTerrain } from './world/terrain';
 import { buildRoads, buildBuildings } from './world/city';
-import { buildProps, lampSpots } from './world/props';
+import { buildGround } from './world/ground';
+import { buildCafe, CAFE_DOOR } from './world/cafe';
+import { buildProps, lampSpots, seats } from './world/props';
 import { Environment } from './world/environment';
 import { Network } from './world/network';
 import { Player } from './player/player';
 import { People, type Person } from './npc/people';
-import { Traffic, type Car } from './vehicles/traffic';
+import { parkingSpots, Traffic, type Car } from './vehicles/traffic';
 import { Dialogue, loadDialog, type Line } from './game/dialogue';
 import { Missions } from './game/missions';
 import { Zap } from './fx/zap';
@@ -57,19 +59,25 @@ async function main() {
   setLoad(0.38, 'Gelände'); await tick();
   const terrain = buildTerrain(world, scene, mats);
   setLoad(0.44, 'Stroossen'); await tick();
-  const roads = buildRoads(world, scene, mats, height);
+  const detail = quality === 'ultra' ? 3 : quality === 'low' ? 0 : perf.device.mobile ? 1 : 2;
+  const roads = buildRoads(world, scene, mats, height, detail);
+  const grd = buildGround(world, scene, mats, height, detail); // Parkplätze, Plätze, Wege, Gleise, Wasser, Zäune
   setLoad(0.5, 'Gebaier'); await tick();
   const signals = new Signals(scene, world, height);
-  const buildings = buildBuildings(world, scene, mats, height, quality === 'ultra' ? 3 : quality === 'low' ? 0 : perf.device.mobile ? 1 : 2);
+  const buildings = buildBuildings(world, scene, mats, height, detail, [CAFE_DOOR]);
+  // begehbares Café (Kojot Kachkéis) hinter der Türöffnung
+  const cafe = buildCafe(scene, { ...CAFE_DOOR, y: height(CAFE_DOOR.x, CAFE_DOOR.z) }, detail);
+  seats.push(...cafe.seats);
   // vorausberechnete Umgebungsverdeckung (tools/bake/bake_ao.py) – fehlt die Datei, läuft das Spiel ohne
   let ao: BakedAO | null = null;
   if (!new URLSearchParams(location.search).has('noao')) try {
     ao = await BakedAO.load(scene);
-    ao.applyGround([terrain, ...roads.filter(m => m.name !== 'markierung')]);
+    ao.applyGround([terrain, ...roads.filter(m => m.name !== 'markierung'), ...grd.ground]);
     ao.applyWalls(buildings.filter(m => m.name.startsWith('waende_')), height);
   } catch (e) { console.warn('Schattenkarte', e); }
-  const solid = (m: AbstractMesh) => buildings.includes(m as never);
-  const groundSet = new Set<AbstractMesh>([terrain, ...roads]);
+  const solidSet = new Set<AbstractMesh>([...buildings, ...grd.solid, ...cafe.meshes]);
+  const solid = (m: AbstractMesh) => solidSet.has(m);
+  const groundSet = new Set<AbstractMesh>([terrain, ...roads, ...grd.ground]);
   // Strahltests laufen über die Physik (core/ray.ts) – Meshes müssen dafür nicht auswählbar sein
   const ground = (m: AbstractMesh) => groundSet.has(m);
 
@@ -94,14 +102,18 @@ async function main() {
   setLoad(0.66, 'Leit an Autoen'); await tick();
   let lp = 0, lc = 0; const lprog = () => setLoad(0.66 + (lp + lc) * 0.14);
   await Promise.all([people.load(f => { lp = f; lprog(); }), traffic.load(f => { lc = f; lprog(); })]);
+  // geparkte Autos auf den echten Parkplätzen (fest, verschmolzen: wenige Zeichenaufrufe)
+  const nPark = quality === 'ultra' ? 200 : quality === 'high' ? 120 : quality === 'low' ? 20 : perf.device.mobile ? 30 : 60;
+  const parked = traffic.parkStatic(parkingSpots(world, height, nPark, [start.x, start.z]));
+  for (const m of parked.boxes) solidSet.add(m);
   setLoad(0.82, 'Leit setzen'); people.spawn(start.x, start.z); setLoad(0.84, 'Autoen setzen'); traffic.spawn(start.x, start.z); setLoad(0.86, 'Schied');
   // weitere Figuren im Hintergrund nachladen (mehr Vielfalt, ohne den Start zu bremsen)
   const restLoaded = new Promise<void>(res => setTimeout(() => people.loadRest(() => (car ? car.pos : player.position), Math.round(nPeople * 0.5)).catch(e => console.warn('Figuren', e)).finally(() => res()), 1500));
-  env.addCasters([...buildings, ...(hq ? props : props.filter(p => !/^(shrub|street_lamp)/.test(p.name))), ...heroMeshes, ...traffic.cars.flatMap(c => c.meshes)]);
+  env.addCasters([...buildings, ...parked.meshes, ...(hq ? props : props.filter(p => !/^(shrub|street_lamp)/.test(p.name))), ...heroMeshes, ...traffic.cars.flatMap(c => c.meshes)]);
   if (hq) { env.addCasters(people.casters()); env.addCasters(trees); }
-  for (const m of [terrain, ...roads, ...buildings]) m.receiveShadows = true;
+  for (const m of [terrain, ...roads, ...buildings, ...grd.ground, ...grd.solid, ...cafe.meshes]) m.receiveShadows = true;
   // Feste Welt: Begrenzungen nicht jedes Bild neu berechnen
-  for (const m of [terrain, ...roads, ...buildings, ...props, ...trees]) { m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; }
+  for (const m of [terrain, ...roads, ...buildings, ...grd.ground, ...grd.solid, ...cafe.meshes, ...props, ...trees]) { m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; }
 
   // Leistungs-Manager an die Stellschrauben anschließen (regelt danach laufend selbst nach)
   perf.attach({
@@ -146,6 +158,18 @@ async function main() {
       show();
     });
     show();
+  };
+  // Speisekarte im Café: bestellen füllt Blëtz' Energie wieder auf
+  const openMenu = (page = 0) => {
+    const per = 6, items = cafe.menu.slice(page * per, page * per + per), last = (page + 1) * per >= cafe.menu.length;
+    const choices: Array<[string, Line]> = items.map((m, i) => [String(page * per + i), [`${m[0]} · ${m[2]}`, m[1]]]);
+    choices.push(last ? ['p0', ['Zréck', 'Zurück']] : [`p${page + 1}`, ['Méi …', 'Mehr …']]);
+    hud.openTalk('Kojot Kachkéis · Speisekaart', ['Moien! Wat dierf et sinn?', 'Hallo! Was darf es sein?'], choices, k => {
+      if (k === 'bye') { closeTalk(); return; }
+      if (k[0] === 'p') { openMenu(Number(k.slice(1))); return; }
+      const m = cafe.menu[Number(k)]; closeTalk(); charge = 100; sound.chime();
+      say([`${m[0]} – gutt Appetit!`, `${m[1]} – guten Appetit! Blëtz ist wieder voll geladen.`], true);
+    });
   };
   const enterCar = (c: Car) => {
     const wasTraffic = c.kind === 'traffic', wasPolice = c.kind === 'police';
@@ -193,6 +217,10 @@ async function main() {
   env.setHour(env.hour);
   const night = ao ? new NightLights(scene, [terrain, ...roads.filter(m => m.name !== 'markierung')], scene.getMeshByName('fenster') as Mesh | null, lampSpots, ao.meta) : null;
   night?.update(env.hour); let nightT = 0;
+  // Autolichter: tagsüber nur Tagfahrlicht-Schimmer, nachts voll (Kunst-Abnahme H2)
+  const carLights = (['scheinwerfer', 'ruecklicht'] as const).map((n, i) => { const m = scene.getMaterialByName(n) as StandardMaterial | null; return m ? { m, c0: m.emissiveColor.clone(), day: i ? 0.25 : 0.15 } : null; }).filter(x => !!x);
+  const setCarLights = () => { const dk = NightLights.darkness(env.hour); traffic.darkness = dk; for (const l of carLights) l!.m.emissiveColor = l!.c0.scale(l!.day + (1 - l!.day) * dk); };
+  setCarLights();
   const bench = benchMode ? new Bench(scene, perf, backend, (performance.now() - T0) / 1000, p => player.ctrl.setPosition(p), player.camera, height) : null;
   if (bench) { env.hour = 15; $('hud').style.opacity = '0.35'; bench.hold = true; restLoaded.then(() => setTimeout(() => { bench.hold = false; }, 2000)); } // Messung erst, wenn alles geladen ist
   // Diagnose: einzelne Teile abschaltbar
@@ -218,7 +246,7 @@ async function main() {
     perf.frame(engine.getDeltaTime() / 1000);
     input.update();
     env.setHour((env.hour + dt / 120) % 24); // 1 Spielstunde = 2 Minuten
-    nightT += dt; if (nightT > 0.5) { nightT = 0; night?.update(env.hour); }
+    nightT += dt; if (nightT > 0.5) { nightT = 0; night?.update(env.hour); setCarLights(); }
     signals.update(dt);
     charge = Math.min(100, charge + dt * 7); talkCool -= dt;
 
@@ -228,7 +256,8 @@ async function main() {
       else if (car) { if (Math.abs(car.speed) < 5) exitCar(); else say(['Bremms fir d\'éischt!', 'Erst bremsen!']); }
       else if (talkCool <= 0) {
         const pos = player.position, p = people.nearest(pos, 3.2), c = traffic.nearest(pos, 4.5);
-        if (p && (!c || Vector3.Distance(p.pos, pos) < Vector3.Distance(c.pos, pos))) openTalk(p); else if (c) enterCar(c);
+        if (Vector3.Distance(pos, cafe.menuSpot) < 1.8) openMenu();
+        else if (p && (!c || Vector3.Distance(p.pos, pos) < Vector3.Distance(c.pos, pos))) openTalk(p); else if (c) enterCar(c);
       }
     }
     if (input.pressed('zap')) doZap();
@@ -261,7 +290,7 @@ async function main() {
     let prompt = '';
     if (!hud.talking) {
       if (car) prompt = Math.abs(car.speed) < 5 ? 'E · Ausstiegen' : '';
-      else { const p = people.nearest(pos, 3.2), c = traffic.nearest(pos, 4.5); if (p) prompt = `E · Mat ${p.who.name} schwätzen`; else if (c) prompt = c.kind === 'police' ? 'E · Policeauto huelen' : 'E · Asteigen'; }
+      else { const p = people.nearest(pos, 3.2), c = traffic.nearest(pos, 4.5); if (Vector3.Distance(pos, cafe.menuSpot) < 1.8) prompt = 'E · Kaart liesen'; else if (p) prompt = `E · Mat ${p.who.name} schwätzen`; else if (c) prompt = c.kind === 'police' ? 'E · Policeauto huelen' : 'E · Asteigen'; }
     }
     hud.setPrompt(prompt);
     const mv = missions.update({ stats: missions.stats, pos, inCar: !!car, heat: heat() }, height);
@@ -272,7 +301,7 @@ async function main() {
   // Cloud-Betrieb: Bild als Video an den Server, Eingaben vom Spieler zurück
   if (new URLSearchParams(location.search).has('stream')) { perf.target = 30; new Remote(scene, engine, input, canvas); }
   addEventListener('resize', () => { engine.resize(); perf.resize(); });
-  (window as unknown as { __letz: unknown }).__letz = { scene, player, env, engine, backend, world, people, traffic, missions, perf, signals, night, get car() { return car; }, crime,
+  (window as unknown as { __letz: unknown }).__letz = { scene, player, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, cafeDoor: CAFE_DOOR, get car() { return car; }, crime,
     /** Werkzeug: Himmel als vorgefilterte .env-Datei (tools/sky/make_env.js) */
     makeEnv: async () => { const { EnvironmentTextureTools } = await import('@babylonjs/core'); const buf = await EnvironmentTextureTools.CreateEnvTextureAsync(scene.environmentTexture as never); let s2 = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) s2 += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s2); } };
 }
