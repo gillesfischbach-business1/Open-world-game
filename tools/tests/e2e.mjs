@@ -109,7 +109,8 @@ try {
   const sig = await A.page.evaluate(() => {
     const S = window.__letz.signals, mats = [0, 1, 2].map(k => window.__letz.scene.getMaterialByName('ampel_licht' + k));
     const lit = () => mats.map(m => +(m.emissiveColor.r + m.emissiveColor.g).toFixed(2));
-    S.update(0.01); const a = lit(); S.update(13); const b = lit(); return { a, b };
+    // 30 s in 1-s-Schritten vorspulen (ein voller Umlauf): unabhängig davon, in welcher Phase die Ampel gerade steht
+    const a = lit(); let b = a; for (let i = 0; i < 30 && JSON.stringify(b) === JSON.stringify(a); i++) { S.update(1); b = lit(); } return { a, b };
   });
   check('Ampeln schalten um', JSON.stringify(sig.a) !== JSON.stringify(sig.b), `${JSON.stringify(sig.a)} → ${JSON.stringify(sig.b)}`);
   await shot(A.page, 'tag_desktop.png');
@@ -121,12 +122,16 @@ try {
   const C = await open('webgl&q=low');
   await C.page.evaluate(() => document.querySelector('.intro button')?.click()); await C.page.waitForTimeout(2000);
   const c0 = await C.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.z]; });
-  await C.page.keyboard.down('KeyW'); await C.page.waitForTimeout(8000);
+  // Nach Bildern statt Sekunden warten: das Spiel rechnet höchstens 1/20 s pro Bild, langsame Rechner (CI ~3 Bilder/s) brauchen also länger
+  await C.page.keyboard.down('KeyW');
+  const t0 = Date.now();
+  await C.page.evaluate(() => new Promise(r => { let n = 0; const end = Date.now() + 45000; const f = () => (++n >= 60 || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }));
+  const secs = (Date.now() - t0) / 1000;
   const mv = await C.page.evaluate(() => window.__letz.engine.getFps());
   await C.page.keyboard.up('KeyW');
   const c1 = await C.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.z]; });
   const moved = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]);
-  check('Steuerung: W bewegt Blëtz', moved > 1, `${moved.toFixed(1)} m in 8 s (bei ${mv.toFixed(1)} Bildern/s Software-Grafik)`);
+  check('Steuerung: W bewegt Blëtz', moved > 1, `${moved.toFixed(1)} m in 60 Bildern / ${secs.toFixed(0)} s (bei ${mv.toFixed(1)} Bildern/s Software-Grafik)`);
   // Menschlichkeit: Passanten schauen Blëtz an und weichen rasenden Autos aus (auf dem Gehweg, höchstens ±1,1 m seitlich)
   const npc = await C.page.evaluate(async () => {
     const L = window.__letz, ppl = L.people, P = L.player, V = P.position.constructor, wait = ms => new Promise(r => setTimeout(r, ms));
