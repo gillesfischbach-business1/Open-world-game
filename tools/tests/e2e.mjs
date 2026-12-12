@@ -1,7 +1,7 @@
 // Automatischer Gesamttest für Lëtz Adventures (Playwright, läuft ohne Grafikkarte mit SwiftShader).
 // Startet einen eigenen kleinen Webserver für dist/, lädt das Spiel in mehreren Lagen und prüft:
 //   Laden ohne Fehler · Welt vollständig · Thin-Instance-Viertel richtig verteilt · Eckpunkt-Budget Handy ·
-//   Steuerung bewegt Blëtz · Verkehr fährt · Ampeln schalten · Nachtlicht · Bildschirmfotos
+//   Steuerung bewegt Blëtz · Verkehr fährt · Ampeln schalten · Nachtlicht · Spielgefühl & Kampf · Bildschirmfotos
 // Aufruf: npm run build && node tools/tests/e2e.mjs [--out test-out]
 // Ergebnis: Tabelle in der Konsole, test-out/bericht.json, Bildschirmfotos; Exit-Code 1 bei Fehlern.
 // Bildraten sind ohne Grafikkarte bedeutungslos und werden nicht geprüft.
@@ -228,6 +228,99 @@ try {
   check('Handy: keine Fehler', M.errors.length === 0, M.errors.slice(0, 2).join(' | '));
   await shot(M.page, 'handy.png');
   await M.ctx.close();
+  });
+
+  // ===== 5) Spielgefühl & Kampf (Team Spielgefühl, AAA-BELVAL-01): Handy-Ansicht, Stufe low =====
+  // Bilder werden von Hand gerechnet (Spielschleife angehalten, feste Bildzeit): unabhängig von der Rechnergeschwindigkeit.
+  await section('Spielgefühl', async () => {
+  const G = await open('webgl&q=low', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' });
+  await G.page.evaluate(() => document.querySelector('.intro button')?.click());
+  await G.page.evaluate(() => new Promise(r => { let n = 0; const f = () => (++n >= 10) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }));
+  const step = (n, dt = 1 / 30) => G.page.evaluate(({ n, dt }) => { const L = window.__letz; L.engine.stopRenderLoop(); L.engine.getDeltaTime = () => dt * 1000; for (let i = 0; i < n; i++) L.scene.render(); }, { n, dt });
+  const run = () => G.page.evaluate(() => { const L = window.__letz; delete L.engine.getDeltaTime; L.engine.runRenderLoop(() => L.scene.render()); });
+  await step(30);
+  // Sprung: gehalten, bei 60 und 20 Bildern/s gleich hoch
+  const jump = {};
+  for (const fps of [60, 20]) {
+    await step(fps, 1 / fps); await G.page.keyboard.down('Space'); await step(Math.round(1.3 * fps), 1 / fps); await G.page.keyboard.up('Space'); await step(fps, 1 / fps);
+    jump[fps] = await G.page.evaluate(() => window.__letz.player.stats.lastJumpHeight);
+  }
+  check('Sprung: Höhe ≥ 2,2 m (Knopf gehalten)', jump[60] >= 2.2, `${jump[60].toFixed(2)} m bei 60 Bildern/s`);
+  check('Sprung: gleich hoch bei 20 Bildern/s', Math.abs(jump[20] - jump[60]) < 0.25, `${jump[20].toFixed(2)} m bei 20 Bildern/s`);
+  await G.page.keyboard.press('Space'); await step(40);
+  const tap = await G.page.evaluate(() => window.__letz.player.stats.lastJumpHeight);
+  check('Sprung: angetippt niedriger (variable Höhe)', tap > 0.5 && tap < jump[60] - 0.8, `${tap.toFixed(2)} m`);
+  // Doppelsprung (+ Bodenschlag bei der Landung)
+  await G.page.keyboard.down('Space'); await step(12); await G.page.keyboard.up('Space'); await step(2); await G.page.keyboard.down('Space'); await step(14); await G.page.keyboard.up('Space'); await step(50);
+  const dbl = await G.page.evaluate(() => { const P = window.__letz.player; return { d: P.stats.doubles, h: P.stats.lastJumpHeight, slams: P.stats.slams }; });
+  check('Doppelsprung mit Blitz-Stoß', dbl.d >= 1 && dbl.h > jump[60] + 1, `${dbl.d}×, Gesamthöhe ${dbl.h.toFixed(2)} m, Bodenschläge ${dbl.slams}`);
+  // Donnerblitz: Mensch 5 m vor Blëtz wird umgeworfen und weggeschleudert
+  const person = await G.page.evaluate(() => {
+    const L = window.__letz, P = L.player, V = P.position.constructor;
+    const q = L.people.list.filter(x => x.root.isEnabled() && x.state === 'walk').sort((a, b) => a.pos.subtract(P.position).length() - b.pos.subtract(P.position).length())[0];
+    if (!q) return { fehler: 'kein Mensch sichtbar' };
+    const dir = new V(Math.sin(q.yaw), 0, Math.cos(q.yaw)), at = q.pos.subtract(dir.scale(5));
+    P.ctrl.setPosition(new V(at.x, q.pos.y + 1.0, at.z)); P.yaw = q.yaw; P.camYaw = q.yaw + Math.PI; P.camPitch = 0.22;
+    q.state = 'idle'; q.t = 60; window.__Q = { q, p0: q.pos.clone() }; return {};
+  });
+  await step(10);
+  await G.page.evaluate(() => { const L = window.__letz; L.combat.energy = 100; window.__Q.p0 = window.__Q.q.pos.clone(); L.combat.fire(1); });
+  await step(2); await shot(G.page, 'blitz_handy.png');
+  await step(30);
+  const hitP = await G.page.evaluate(() => { const { q, p0 } = window.__Q; return { state: q.state, moved: Math.hypot(q.pos.x - p0.x, q.pos.z - p0.z) }; });
+  if (person.fehler) { notes.push('Blitz-Test Mensch übersprungen: ' + person.fehler); console.log('ℹ️ ' + notes.at(-1)); }
+  else check('Donnerblitz wirft Menschen um und schleudert sie weg', (hitP.state === 'down' || hitP.state === 'up') && hitP.moved > 1.5, `Zustand ${hitP.state}, ${hitP.moved.toFixed(1)} m weggeschleudert`);
+  // Auto: anheben/wegschleudern, nach mehreren Treffern Explosion
+  const car = await G.page.evaluate(async () => {
+    const L = window.__letz, P = L.player, c = L.traffic.cars.find(x => x.kind === 'traffic'); if (!c) return null;
+    const place = () => { c.pos.copyFrom(P.position.add(P.forward.scale(4))); c.pos.y = P.position.y - 0.85; c.root.position.copyFrom(c.pos); c.root.setEnabled(true); };
+    c.kind = 'parked'; c.speed = 0; place(); c.sync(0);
+    // Menschen in der Nähe beiseite (der Blitz soll das Auto treffen)
+    for (const q of L.people.list) if (q.pos.subtract(P.position).length() < 12) q.setVisible(false);
+    window.__C = { c, place, p0: c.pos.clone() }; return { model: c.model };
+  });
+  if (!car) { notes.push('Auto-Test übersprungen: kein Verkehrsauto'); console.log('ℹ️ ' + notes.at(-1)); }
+  else {
+    await G.page.evaluate(() => { const L = window.__letz; L.combat.energy = 100; L.combat.fire(0); });
+    let maxUp = 0, moved = 0;
+    for (let i = 0; i < 20; i++) { await step(1); const r = await G.page.evaluate(() => { const { c, p0 } = window.__C; return [c.pos.y - p0.y, c.pos.subtract(p0).length()]; }); maxUp = Math.max(maxUp, r[0]); moved = Math.max(moved, r[1]); }
+    check('Donnerblitz schleudert ein Auto', maxUp > 0.5 && moved > 1, `${maxUp.toFixed(1)} m hoch, ${moved.toFixed(1)} m bewegt`);
+    for (let k = 0; k < 5; k++) {
+      if (await G.page.evaluate(() => window.__letz.combat.stats.explosions > 0)) break;
+      await step(45); await G.page.evaluate(() => { const L = window.__letz; window.__C.place(); L.combat.energy = 100; L.combat.fire(0); }); await step(2);
+    }
+    const ex = await G.page.evaluate(() => ({ n: window.__letz.combat.stats.explosions, burn: window.__letz.zap.stats.burning }));
+    check('Auto explodiert nach mehreren Treffern (Feuer/Rauch)', ex.n >= 1 && ex.burn >= 1, `${ex.n} Explosion(en), ${ex.burn} Brandstelle(n)`);
+    await step(6); await shot(G.page, 'explosion_handy.png');
+  }
+  // Eckpunkte mit allen Effekten im Bild
+  const vx = await G.page.evaluate(() => { const s = window.__letz.scene, a = s.getActiveMeshes(), l = a.data.slice(0, a.length); return l.reduce((n, m) => n + m.getTotalVertices() * Math.max(1, m.thinInstanceCount || 0), 0); });
+  check('Spielgefühl: Eckpunkte Handy mit Effekten < 1,5 Mio.', vx < 1.5e6, `${(vx / 1e6).toFixed(2)} Mio.`);
+  // K.o. und Aufwachen am Startpunkt, Fahndung zurück
+  await G.page.evaluate(() => { const L = window.__letz; L.crime(2); L.combat.hurt(999); });
+  const ko = await G.page.evaluate(() => window.__letz.combat.ko && window.__letz.player.ko);
+  await step(150);
+  const wake = await G.page.evaluate(() => { const L = window.__letz, p = L.player.position; return { ko: L.combat.ko, hp: L.combat.hp, wanted: L.wanted, d: Math.hypot(p.x - 4, p.z - 16) }; });
+  check('K.o. bei 0 Lebensenergie, Aufwachen am Startpunkt', ko && !wake.ko && wake.hp >= 100 && wake.wanted < 1 && wake.d < 3, `K.o. ${ko}, danach Leben ${Math.round(wake.hp)}, Fahndung ${wake.wanted.toFixed(1)}, ${wake.d.toFixed(1)} m vom Startpunkt`);
+  // Polizei zu Fuß bei hoher Fahndung (Figur wird nachgeladen: echte Zeit laufen lassen)
+  await run();
+  await G.page.evaluate(() => { const L = window.__letz; L.crime(4); L.traffic.setWanted(4, L.player.position); });
+  await G.page.evaluate(() => new Promise(r => setTimeout(r, 300)));
+  await G.page.evaluate(() => { const L = window.__letz, P = L.player, c = L.traffic.police[0]; if (c) { c.pos.copyFrom(P.position.add(P.forward.scale(14))); c.pos.y = P.position.y - 0.85; c.speed = 0; } });
+  await G.page.waitForFunction(() => window.__letz.cops.list.length > 0, null, { timeout: 90000, polling: 500 }).catch(() => {});
+  const cops = await G.page.evaluate(() => window.__letz.cops.stats);
+  check('Polizei steigt bei hoher Fahndung aus (zu Fuß)', cops.spawned >= 1, `${cops.spawned} Polizisten ausgestiegen`);
+  // Hinweis im Auto: am E-Knopf statt mittig über dem Kennzeichen
+  await G.page.evaluate(() => { const L = window.__letz, P = L.player; L.crime(-99); const c = L.traffic.cars.find(c => c.kind === 'traffic' || c.kind === 'parked'); c.kind = 'parked'; c.speed = 0; P.ctrl.setPosition(c.pos.add(new P.position.constructor(2.5, 1.2, 0))); });
+  await G.page.evaluate(() => new Promise(r => setTimeout(r, 600)));
+  await G.page.evaluate(() => { const b = document.querySelector('.btns button.act'); b.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true })); b.dispatchEvent(new TouchEvent('touchend', { bubbles: true })); });
+  await G.page.waitForFunction(() => !!window.__letz.car && document.querySelector('.btns button.act')?.classList.contains('hint'), null, { timeout: 30000, polling: 250 }).catch(() => {});
+  const hint = await G.page.evaluate(() => ({ car: !!window.__letz.car, btn: document.querySelector('.btns button.act')?.classList.contains('hint'), prompt: getComputedStyle(document.querySelector('.prompt')).display }));
+  check('Handy: Aussteigen-Hinweis am E-Knopf (nicht über dem Kennzeichen)', hint.car && hint.btn && hint.prompt === 'none', `im Auto ${hint.car}, Knopf ${hint.btn ? 'leuchtet' : 'aus'}, Mitte ${hint.prompt}`);
+  await shot(G.page, 'auto_hinweis_handy.png');
+  check('Spielgefühl: keine Fehler', G.errors.length === 0, G.errors.slice(0, 2).join(' | '));
+  await G.ctx.close();
   });
 } finally {
   await browser.close(); server.close();

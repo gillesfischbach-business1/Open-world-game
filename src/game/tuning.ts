@@ -13,7 +13,8 @@ export const MOVE = {
   /** Doppelsprung mit Blitz-Stoß (zusätzliche Höhe ab Auslösepunkt, m) */ doubleHeight: 2.4,
   coyote: 0.13, buffer: 0.16,
   /** nach dem Absprung so lange nicht am Boden „kleben“ (s) */ jumpLock: 0.12,
-  /** Landestoß ab (m/s): Staub/Stauchung; Bodenschlag ab slamSpeed */ landSoft: 4, slamSpeed: 17,
+  /** Mindest-Haltezeit (s): auch ein angetippter Sprung ist ein richtiger Satz (~1,3 m) */ minHold: 0.09,
+  /** Landestoß ab (m/s): Staub/Stauchung; Bodenschlag ab Fallhöhe slamHeight (m, unabhängig von der Bildrate) */ landSoft: 4, slamSpeed: 17, slamHeight: 3.6,
   /** Bodenschlag: Wirkradius (m) */ slamRadius: 7,
 } as const;
 

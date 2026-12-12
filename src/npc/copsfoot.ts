@@ -62,23 +62,27 @@ export class CopsOnFoot {
         if (car.kind !== 'police' || this.dropped.has(car) || car.root.isDisposed() || Vector3.Distance(car.pos, player) > COPS.exitDist) continue;
         car.stalled = 1e9; car.speed *= 0.3; this.dropped.add(car); this.spawn(car, 1); this.spawn(car, -1); break;
       }
-    for (const c of this.list) {
-      const to = player.subtract(c.pos); to.y = 0; const d = to.length();
+    this.list.forEach((c, i) => {
+      // jeder Polizist kommt aus einer anderen Richtung (nicht übereinander)
+      const a = i * 2.4 + 0.6, goalP = player.add(new Vector3(Math.cos(a) * 1.3, 0, Math.sin(a) * 1.3));
+      const toP = player.subtract(c.pos); toP.y = 0; const d = toP.length();
+      const to = goalP.subtract(c.pos); to.y = 0;
       c.t -= dt; c.taserCd -= dt; c.netCd -= dt;
       if (c.state !== 'leave' && c.alive && (heat < COPS.minHeat - 1 || !onFoot)) c.state = 'leave';
       const face = (x: number, z: number, k = 8) => { let w = Math.atan2(x, z) - c.yaw; while (w > Math.PI) w -= 2 * Math.PI; while (w < -Math.PI) w += 2 * Math.PI; c.yaw += w * (1 - Math.exp(-dt * k)); };
       const gy = this.height(c.pos.x, c.pos.z);
       switch (c.state) {
         case 'run': {
-          face(to.x, to.z);
-          if (d > 1.6) { const v = Math.min(COPS.run, d - 1.5); c.pos.addInPlace(to.scale(v * dt / d)); c.play(d > 6 ? 'run' : 'walk', d > 6 ? COPS.run / CLIP_SPEED.run! : 1); }
+          face(toP.x, toP.z);
+          const dg = to.length();
+          if (dg > 0.4) { const v = Math.min(COPS.run, dg * 2); c.pos.addInPlace(to.scale(v * dt / dg)); c.play(d > 6 ? 'run' : 'walk', d > 6 ? COPS.run / CLIP_SPEED.run! : 1); }
           else c.play('idle');
           if (d < COPS.taserRange && c.taserCd <= 0 && !netted) { c.state = 'aim'; c.t = COPS.taserWind; }
           else if (d < COPS.netRange && d > 3.5 && c.netCd <= 0 && !netted) { c.netCd = COPS.netCool; this.throwNet(c, player); }
           break;
         }
         case 'aim':
-          face(to.x, to.z, 14); c.play('idle');
+          face(toP.x, toP.z, 14); c.play('idle');
           if (c.t <= 0) {
             c.taserCd = COPS.taserCool; c.state = 'run';
             const hand = c.pos.add(new Vector3(Math.sin(c.yaw) * 0.5, 1.3, Math.cos(c.yaw) * 0.5));
@@ -110,7 +114,7 @@ export class CopsOnFoot {
       c.h.root.position.copyFrom(c.pos);
       c.h.root.rotationQuaternion = Quaternion.FromEulerAngles(0, c.yaw, 0).multiply(Quaternion.FromEulerAngles(-c.tilt * Math.PI / 2, 0, 0));
       if (c.tilt > 0) c.h.root.position.y += c.tilt * 0.12;
-    }
+    });
     // aufräumen: eingestiegen, zu weit weg, Wagen weg
     for (const c of this.list.filter(c => (c.state === 'leave' && c.t < -50) || Vector3.Distance(c.pos, player) > 160)) {
       if (c.car && !this.list.some(o => o !== c && o.car === c.car && !(o.state === 'leave' && o.t < -50))) { c.car.stalled = 0; this.dropped.delete(c.car); }

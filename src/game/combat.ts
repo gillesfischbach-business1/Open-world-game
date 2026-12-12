@@ -62,7 +62,7 @@ export class Combat {
     const car = this.hooks.car();
     if (this.koT > 0) { this.koT -= dt; this.charge = -1; this.player.charging = 0; if (this.koT <= 0) this.hooks.ko?.(); }
     else if (car) { this.charge = -1; this.player.charging = 0; if (!busy && input.pressed('zap')) this.carBlast(car); }
-    else if (!busy && this.player.stun <= 0) {
+    else if (!busy && this.player.stun <= 0) { // im Netz darf er blitzen (befreit sich)
       if (input.pressed('zap') && this.charge < 0) {
         if (this.energy < ZAP.cost) this.hooks.say(['Keng Energie méi – waart e bëssen.', 'Keine Energie mehr – warte kurz.']);
         else { this.charge = 0; this.chargeT = 0; }
@@ -113,6 +113,7 @@ export class Combat {
   fire(lvl = 0) {
     const P = this.player, cost = this.cost(lvl); if (this.energy < ZAP.cost) return null;
     this.energy = Math.max(0, this.energy - cost); this.stats.fired++;
+    if (P.netted > 0) { P.netted = 0; this.zap.sparks(P.position, 30); this.hooks.say(['Den Netz ass verbrannt!', 'Das Netz ist verbrannt!']); } // Blitz befreit aus dem Fangnetz
     this.sound.zap(); P.bletz.flash(); // KLANG: blitz_nah (Stärke lvl)
     const from = P.position.add(new Vector3(0, 0.15, 0)).add(P.forward.scale(0.4)), fwd = P.forward;
     const hit = new Set<unknown>(), first = this.best(from, fwd, ZAP.range + (ZAP.rangeCharged - ZAP.range) * lvl, 0.45, hit);
@@ -121,7 +122,7 @@ export class Combat {
     this.hitstop = lvl > 0.5 ? ZAP.hitstopCharged : ZAP.hitstop;
     if (!first) {
       // ins Leere: Einschlag 9 m vorne am Boden, Schockwelle wirft Nahestehende um
-      const gx = from.x + fwd.x * 9, gz = from.z + fwd.z * 9, g = new Vector3(gx, this.ground(gx, gz), gz);
+      const g = this.missPoint(from, fwd, 9);
       if (lvl >= ZAP.skyAt) this.zap.sky(g, lvl); this.zap.fire(from, g.add(new Vector3(0, 0.2, 0)), { width: 0.9 + lvl * 0.8, branches: 3 + Math.round(lvl * 3) });
       this.impact(g, power, from); this.zap.onFlash?.(0.2 + lvl * 0.3, '#cfe0ff');
       return null;
@@ -195,7 +196,14 @@ export class Combat {
     const t = this.best(from, f, ZAP.carRange, 0.75, new Set([car]));
     this.player.fx.shake(0.3); this.hitstop = ZAP.hitstop; this.zap.onFlash?.(0.25, '#cfe0ff');
     if (t) { this.zap.fire(from, t.pos, { width: 1.2, branches: 4 }); this.apply(t, 0.9, from, true); }
-    else { const gx = from.x + f.x * 14, gz = from.z + f.z * 14, g = new Vector3(gx, this.ground(gx, gz), gz); this.zap.fire(from, g.add(new Vector3(0, 0.3, 0)), { width: 1.1, branches: 4 }); this.impact(g, 0.8, from); }
+    else { const g = this.missPoint(from, f, 14); this.zap.fire(from, g.add(new Vector3(0, 0.3, 0)), { width: 1.1, branches: 4 }); this.impact(g, 0.8, from); }
+  }
+
+  /** Einschlagpunkt ohne Ziel: dist m voraus am Boden – oder an der Wand davor */
+  private missPoint(from: Vector3, f: Vector3, dist: number) {
+    const hit = this.rays.cast(from, f, dist, this.solid);
+    if (hit) return new Vector3(hit.point.x - f.x * 0.3, this.ground(hit.point.x, hit.point.z), hit.point.z - f.z * 0.3);
+    const gx = from.x + f.x * dist, gz = from.z + f.z * dist; return new Vector3(gx, this.ground(gx, gz), gz);
   }
 
   // ---------- Autos ----------
@@ -205,7 +213,7 @@ export class Combat {
     const heavy = Math.min(1.6, Math.max(0.8, c.halfLen / 2.2)), k = power / heavy;
     let f = this.flights.find(x => x.car === c);
     if (!f) { f = { car: c, vel: new Vector3(), ang: new Vector3(), rot: c.root.rotationQuaternion?.clone() ?? Quaternion.FromEulerAngles(0, c.yaw, 0), settle: 0, rest: null }; this.flights.push(f); }
-    f.vel.addInPlace(new Vector3(d.x * ZAP.carPush * k, ZAP.carLift * (0.45 + k * 0.6), d.z * ZAP.carPush * k)); f.rest = null; f.settle = 0;
+    f.vel.addInPlace(new Vector3(d.x * ZAP.carPush * (0.5 + k), ZAP.carLift * (0.75 + k * 0.55), d.z * ZAP.carPush * (0.5 + k))); // auch ein einfacher Blitz hebt sichtbar an (~1,7 m) f.rest = null; f.settle = 0;
     f.ang.addInPlace(new Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5), (Math.random() - 0.5) * 2).scale(ZAP.carSpin * k));
     c.speed = 0; c.stalled = Math.max(c.stalled, 6);
     if (c.kind === 'traffic') c.kind = 'parked'; // Verkehr gibt das Auto frei (fährt nicht mehr den Weg entlang)
@@ -302,7 +310,9 @@ export class Combat {
   /** nach dem K.o.: volle Lebensenergie */
   revive() { this.hp = HEALTH.max; this.koT = 0; this.energy = Math.max(this.energy, 40); this.player.ko = false; }
   /** Elektroschocker eines Polizisten */
-  tased(from: Vector3) { this.hurt(HEALTH.taser, from); const d = this.player.position.subtract(from); d.y = 0; d.normalize(); this.player.knock(d.scale(2).add(new Vector3(0, 2, 0)), 0.9); }
+  tased(from: Vector3) {
+    if (this.hitCd > 0 || this.koT > 0) return; this.hitCd = 1.6; // kurz geschützt: zwei Polizisten betäuben nicht im Dauertakt
+    this.hurt(HEALTH.taser, from); const d = this.player.position.subtract(from); d.y = 0; d.normalize(); this.player.knock(d.scale(2).add(new Vector3(0, 2, 0)), 0.6); }
   private checkPlayerHits(myCar: Car | null) {
     if (myCar || this.hitCd > 0 || this.koT > 0) return;
     const p = this.player.position;

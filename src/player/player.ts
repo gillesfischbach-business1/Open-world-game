@@ -27,7 +27,7 @@ export class Player {
   yaw = 0; speed = 0; private vy = 0; private grounded = false;
   camYaw = Math.PI; camPitch = 0.3; camDist: number = CAM.dist; camera: FreeCamera; fx = new CamFx();
   private rays: Rays; private noGravity = new Vector3(0, -MOVE.gUp, 0);
-  /** Sprung-Zustand */ private coyote = 0; private bufferT = 0; private lockT = 0; private rising = false; private canDouble = false; private peakY = 0; private airT = 0;
+  /** Sprung-Zustand */ private coyote = 0; private bufferT = 0; private lockT = 0; private rising = false; private canDouble = false; private peakY = 0; private airT = 0; private holdT = 0; private fallTop = 0;
   /** waagrechte Geschwindigkeit (m/s, Welt) */ private hv = new Vector3();
   /** betäubt/umgeworfen (s): keine Steuerung; ko = liegt bis zum Aufwachen */ stun = 0; ko = false; private knockV = new Vector3();
   /** im Netz gefangen (s): stark verlangsamt */ netted = 0;
@@ -107,30 +107,32 @@ export class Player {
     if (this.grounded && !wasGrounded) {
       const impact = -this.vy, p = this.ctrl.getPosition();
       if (this.airT > 0.08) {
-        if (impact > MOVE.slamSpeed) { this.stats.slams++; this.events.slam?.(p, Math.min(1.6, impact / MOVE.slamSpeed)); this.fx.shake(0.6); this.fx.punch(new Vector3(0, -0.35, 0)); }
+        const fell = this.fallTop - p.y;
+        if (fell > MOVE.slamHeight) { this.stats.slams++; this.events.slam?.(p, Math.min(1.6, fell / MOVE.slamHeight)); this.fx.shake(0.6); this.fx.punch(new Vector3(0, -0.35, 0)); }
         else if (impact > MOVE.landSoft) { this.fx.shake(Math.min(0.3, impact * 0.015)); this.fx.punch(new Vector3(0, -Math.min(0.25, impact * 0.015), 0)); }
         if (impact > MOVE.landSoft) this.events.land?.(impact, p);
         this.bletz.land(Math.min(1, impact / MOVE.slamSpeed));
       }
       this.vy = 0; this.rising = false; this.airT = 0;
     }
-    if (!this.grounded) this.airT += dt;
+    if (!this.grounded) { if (wasGrounded) this.fallTop = this.ctrl.getPosition().y; this.airT += dt; }
 
     // Sprung: Puffer + Coyote-Time; zweiter Druck in der Luft = Doppelsprung
     if (!down && input.pressed('jump')) this.bufferT = MOVE.buffer; else this.bufferT -= dt;
     let jumped = false;
     if (this.bufferT > 0 && this.coyote > 0 && this.lockT <= 0) {
-      this.vy = Math.sqrt(2 * MOVE.gUp * MOVE.jumpHeight); this.coyote = 0; this.bufferT = 0; this.lockT = MOVE.jumpLock; this.rising = true; this.grounded = false; jumped = true;
-      this.stats.jumpStartY = this.ctrl.getPosition().y; this.peakY = this.stats.jumpStartY;
+      this.vy = Math.sqrt(2 * MOVE.gUp * MOVE.jumpHeight); this.coyote = 0; this.bufferT = 0; this.lockT = MOVE.jumpLock; this.rising = true; this.grounded = false; jumped = true; this.holdT = 0;
+      this.stats.jumpStartY = this.ctrl.getPosition().y; this.peakY = this.stats.jumpStartY; if (this.coyote < MOVE.coyote) this.fallTop = Math.max(this.fallTop, this.peakY); else this.fallTop = this.peakY;
       this.events.jump?.(false, this.ctrl.getPosition()); this.bletz.jump();
       // KLANG: sprung
     } else if (!down && input.pressed('jump') && !this.grounded && this.coyote <= 0 && this.canDouble) {
-      this.vy = Math.sqrt(2 * MOVE.gUp * MOVE.doubleHeight); this.canDouble = false; this.bufferT = 0; this.rising = true; jumped = true; this.stats.doubles++;
+      this.vy = Math.sqrt(2 * MOVE.gUp * MOVE.doubleHeight); this.canDouble = false; this.bufferT = 0; this.rising = true; jumped = true; this.holdT = 0; this.stats.doubles++;
       this.events.jump?.(true, this.ctrl.getPosition()); this.bletz.jump(true); this.fx.fov(0.08);
       // KLANG: doppelsprung (Blitz-Stoß)
     }
     // variable Sprunghöhe: früh loslassen = flacher
-    if (this.rising && !input.held('jump') && this.vy > 0) { this.vy *= MOVE.jumpCut; this.rising = false; }
+    this.holdT += dt;
+    if (this.rising && !input.held('jump') && this.vy > 0 && this.holdT >= MOVE.minHold) { this.vy *= MOVE.jumpCut; this.rising = false; }
     if (this.vy <= 0) this.rising = false;
 
     // waagrecht: Beschleunigung zur Wunschgeschwindigkeit (am Boden stark, in der Luft schwächer)
@@ -166,7 +168,7 @@ export class Player {
     const after = this.ctrl.getVelocity();
     if (!this.grounded && this.vy > 0 && after.y < this.vy * 0.5 && after.y < 0.5) { this.vy = Math.min(this.vy, Math.max(0, after.y)); this.rising = false; }
     const p = this.ctrl.getPosition();
-    if (!this.grounded) { this.peakY = Math.max(this.peakY, p.y); this.stats.lastJumpHeight = Math.max(0, this.peakY - this.stats.jumpStartY); }
+    if (!this.grounded) { this.fallTop = Math.max(this.fallTop, p.y); this.peakY = Math.max(this.peakY, p.y); this.stats.lastJumpHeight = Math.max(0, this.peakY - this.stats.jumpStartY); }
 
     // Modell folgen lassen
     this.root.position.set(p.x, p.y - 0.85, p.z);
