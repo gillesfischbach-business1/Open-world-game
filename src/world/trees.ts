@@ -3,10 +3,12 @@ import {
 } from '@babylonjs/core';
 import { GeoBuilder } from './geo';
 import { rng, pip, type WorldData } from './data';
+import { loadSurvey } from './vermessung';
 
 /**
  * Laubbäume: Stamm und Äste mit Rindenfoto, Krone aus Blätter-Wolken (tools/trees/make_leaf_card.py, Poly Haven CC0).
- * Standorte: 268 Bäume aus OpenStreetMap, Baumreihen, Parks/Gärten/Wiesen.
+ * Standorte (Team Vermessung): in Luxemburg die gemessenen Bäume aus „LiDAR 2024 – Arbres“ (ACT, CC0) mit echter Höhe und Kronenbreite;
+ * nur außerhalb der Messdaten (Frankreich) wie bisher geschätzt: OSM-Bäume, Alleen, Baumreihen, Parks/Gärten/Wiesen.
  * Je 64-m-Viertel ein Mesh mit Thin-Instances (eigene Geometriekopie!) und zwei Stufen:
  * nah = volle Krone, fern = wenige große Blätter-Wolken, ganz fern = nicht gezeichnet.
  */
@@ -51,7 +53,8 @@ function makeTree(seed: number, cards: number) {
 
 export async function buildTrees(w: WorldData, scene: Scene, height: H, opt: { near: number; far: number; max: number }): Promise<AbstractMesh[]> {
   if (opt.max <= 0) return [];
-  const rand = rng(99), spots: [number, number, number, number][] = [];
+  const rand = rng(99), spots: [number, number, number, number, number, number][] = []; // x, y, z, Drehung, Breite, Höhe (Maßstab)
+  const sv = await loadSurvey(), real = !!sv.trees, est = (x: number, z: number) => !real || !sv.covered(x, z); // geschätzt nur ohne Messdaten
   // Belegt-Raster (Gebäude, Straßen) gegen Bäume in Häusern/auf Fahrbahnen
   const G = 4, a = w.area, nx = Math.ceil((a.x1 - a.x0) / G), busy = new Uint8Array(nx * Math.ceil((a.z1 - a.z0) / G));
   const cell = (x: number, z: number) => Math.floor((z - a.z0) / G) * nx + Math.floor((x - a.x0) / G);
@@ -59,7 +62,17 @@ export async function buildTrees(w: WorldData, scene: Scene, height: H, opt: { n
   for (const b of w.B) { const f = b[3]; if (!f) continue; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); z0 = Math.min(z0, f[i + 1]); z1 = Math.max(z1, f[i + 1]); }
     for (let x = x0 - 4; x <= x1 + 4; x += G) for (let z = z0 - 4; z <= z1 + 4; z += G) if (pip(x, z, f) || pip(x + 3, z, f) || pip(x - 3, z, f) || pip(x, z + 3, f) || pip(x, z - 3, f)) busy[cell(x, z)] = 1; } // 3 m Abstand zu Wänden
   const free = (x: number, z: number) => x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1 && !busy[cell(x, z)];
-  const add = (x: number, z: number, force = false) => { if (force || free(x, z)) { spots.push([x, height(x, z) - 0.1, z, rand() * 6.28]); busy[cell(x, z)] = 1; } };
+  const vary = (x: number, z: number) => 0.85 + ((x * 7.3 + z * 3.1) % 1 + 1) % 1 * 0.35;
+  const add = (x: number, z: number, force = false) => { if (!est(x, z)) return; if (force || free(x, z)) { const k = vary(x, z); spots.push([x, height(x, z) - 0.1, z, rand() * 6.28, k, k]); busy[cell(x, z)] = 1; } };
+  // gemessene Bäume: Höhe und Kronenradius aus LiDAR (Vorlage ≈ 7,8 m hoch, Krone ≈ 2,3 m Radius); nicht in Gebäuden
+  if (sv.trees) { const T = sv.trees;
+    const bcell = new Map<string, number>(); w.B.forEach(b => { const f = b[3]; if (!f) return; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < f.length; k += 2) { x0 = Math.min(x0, f[k]); x1 = Math.max(x1, f[k]); z0 = Math.min(z0, f[k + 1]); z1 = Math.max(z1, f[k + 1]); }
+      for (let gx = Math.floor(x0 / 32); gx <= Math.floor(x1 / 32); gx++) for (let gz = Math.floor(z0 / 32); gz <= Math.floor(z1 / 32); gz++) bcell.set(gx + ',' + gz, 1); });
+    for (let i = 0; i + 4 < T.length && spots.length < opt.max; i += 5) {
+      const x = T[i], z = T[i + 1]; if (!(x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1)) continue;
+      if (bcell.has(Math.floor(x / 32) + ',' + Math.floor(z / 32)) && w.B.some(b => b[3] && pip(x, z, b[3]))) continue; // Fehlmessung auf Dach
+      spots.push([x, height(x, z) - 0.1, z, rand() * 6.28, Math.max(0.45, Math.min(3, T[i + 3] / 2.3)), Math.max(0.4, Math.min(3.2, T[i + 2] / 7.8))]); busy[cell(x, z)] = 1;
+    } }
   for (const [x, z] of w.osm.pts.tree || []) add(x, z, true);                                           // echte Baumstandorte
   // Alleen: an größeren Straßen alle 12 m junge Bäume im Grünstreifen hinter dem Gehweg (wie auf den Straßenfotos von Belval)
   for (const r of w.roads) { if (r.tu || r.br || r.hw < 3 || r.t === 'n' || r.t === 'p') continue; let acc = 0;
@@ -90,14 +103,14 @@ export async function buildTrees(w: WorldData, scene: Scene, height: H, opt: { n
   };
   const tpl = [0, 1, 2].map(v => ({ near: variant(11 + v, 22), far: variant(11 + v, 6) }));
 
-  const CELL = 64, cells = new Map<string, [number, number, number, number][][]>();
+  const CELL = 64, cells = new Map<string, [number, number, number, number, number, number][][]>();
   list.forEach((s, i) => { const k = Math.floor(s[0] / CELL) + ',' + Math.floor(s[2] / CELL); let c = cells.get(k); if (!c) cells.set(k, c = [[], [], []]); c[i % 3].push(s); });
   const out: AbstractMesh[] = [], M = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
-  const inst = (src: Mesh, name: string, pts: [number, number, number, number][]) => {
+  const inst = (src: Mesh, name: string, pts: [number, number, number, number, number, number][]) => {
     const m = new Mesh(name, scene); src.geometry!.copy(name).applyToMesh(m); m.material = multi; m.subMeshes = [];
     for (const s of src.subMeshes) new SubMesh(s.materialIndex, s.verticesStart, s.verticesCount, s.indexStart, s.indexCount, m);
     const buf = new Float32Array(pts.length * 16);
-    pts.forEach(([x, y, z, yaw], i) => { Quaternion.FromEulerAnglesToRef(0, yaw, 0, q); const k = 0.85 + ((x * 7.3 + z * 3.1) % 1 + 1) % 1 * 0.35; sc.set(k, k, k); tr.set(x, y, z); Matrix.ComposeToRef(sc, q, tr, M); M.copyToArray(buf, i * 16); });
+    pts.forEach(([x, y, z, yaw, kw, kh], i) => { Quaternion.FromEulerAnglesToRef(0, yaw, 0, q); sc.set(kw, kh, kw); tr.set(x, y, z); Matrix.ComposeToRef(sc, q, tr, M); M.copyToArray(buf, i * 16); });
     m.thinInstanceSetBuffer('matrix', buf, 16, true); m.thinInstanceRefreshBoundingInfo(false); m.isPickable = false; m.receiveShadows = true;
     return m;
   };

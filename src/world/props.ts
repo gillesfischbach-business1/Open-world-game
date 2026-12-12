@@ -1,6 +1,7 @@
 import { SceneLoader, Mesh, MeshBuilder, PBRMaterial, Color3, Matrix, Quaternion, Vector3, type Scene, type AbstractMesh } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import { rng, pip, type WorldData } from './data';
+import { loadSurvey } from './vermessung';
 
 type H = (x: number, z: number) => number;
 
@@ -66,11 +67,22 @@ function modernLamp(scene: Scene): Mesh[] {
 /** lite: vereinfachte Modelle und kürzere Sichtweite (Handys, schwache Geräte) */
 export async function buildProps(w: WorldData, scene: Scene, height: H, lite = false): Promise<AbstractMesh[]> {
   const r = rng(77), out: AbstractMesh[] = [], far = lite ? 1 : 2;
-  // Straßenlaternen alle ~32 m an Straßen (versetzt am Rand)
+  // Straßenlaternen: in Luxemburg an den echten Masten aus der LiDAR-Punktwolke 2024 (Team Vermessung, tools/lux/masten.py),
+  // Ausleger zur nächsten Fahrbahn gedreht; nur außerhalb der Messdaten wie bisher alle ~32 m geschätzt
   try {
-    const lamp = modernLamp(scene), spots: [number, number, number, number][] = [];
+    const lamp = modernLamp(scene), spots: [number, number, number, number][] = [], sv = await loadSurvey();
+    const near = (x: number, z: number) => { // nächster Punkt auf einer Fahrbahnachse
+      let best = 1e9, px = x, pz = z;
+      for (const rd of w.roads) { if (rd.tu || rd.br) continue; for (let i = 0; i + 5 < rd.p.length; i += 3) { const ax = rd.p[i], az = rd.p[i + 1], dx = rd.p[i + 3] - ax, dz = rd.p[i + 4] - az, L2 = dx * dx + dz * dz; if (L2 < 1e-4 || Math.abs(ax - x) > 60 || Math.abs(az - z) > 60) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), qx = ax + dx * t, qz = az + dz * t, d = Math.hypot(qx - x, qz - z); if (d < best) { best = d; px = qx; pz = qz; } } }
+      return { d: best, px, pz };
+    };
+    const M = sv.masts ?? [];
+    for (let i = 0; i + 4 < M.length; i += 5) { if (M[i + 4] !== 0) continue; const x = M[i], z = M[i + 1], n = near(x, z);
+      const yaw = n.d < 40 && n.d > 0.3 ? Math.atan2(n.px - x, n.pz - z) : M[i + 3]; spots.push([x, height(x, z) + 0.15, z, yaw]); }
+    const measured = spots.length;
     for (const rd of w.roads) { if (rd.tu || rd.br || rd.nd) continue; let acc = 0; for (let i = 0; i + 5 < rd.p.length; i += 3) { const ax = rd.p[i], az = rd.p[i + 1], bx = rd.p[i + 3], bz = rd.p[i + 4], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue; const nx = -(bz - az) / L, nz = (bx - ax) / L, off = Math.max(2.2, rd.hw) + 1.2;
-      for (let s = (32 - acc % 32) % 32; s < L; s += 32) { const x = ax + (bx - ax) * s / L + nx * off, z = az + (bz - az) * s / L + nz * off; spots.push([x, height(x, z) + 0.15, z, Math.atan2(-nx, -nz)]); } acc += L; } }
+      for (let s = (32 - acc % 32) % 32; s < L; s += 32) { const x = ax + (bx - ax) * s / L + nx * off, z = az + (bz - az) * s / L + nz * off; if (measured && sv.covered(x, z)) continue; spots.push([x, height(x, z) + 0.15, z, Math.atan2(-nx, -nz)]); } acc += L; } }
     const nLamps = lite ? 900 : 1400; // Kunst-Abnahme: nachts sonst zu dunkle Lücken
     out.push(...place(lamp, spots.slice(0, nLamps), 120 * far));
     for (const s of spots.slice(0, nLamps)) lampSpots.push([s[0] + Math.sin(s[3]) * 1.8, s[2] + Math.cos(s[3]) * 1.8]); // Lichtkegel unter dem Leuchtenkopf

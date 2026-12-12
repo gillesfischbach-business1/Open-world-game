@@ -94,6 +94,23 @@ try {
   });
   check('Viertel teilen keine Geometrie', geoShared === 0, `${geoShared} geteilt`);
 
+  // ===== Vermessung (Team Vermessung): Lage gegen amtliche Messpunkte (LUREF, EPSG:2169) =====
+  // Referenzen aus ACT-Daten (CC0): Laternenmast und Straßenbaum (unter den ersten 250 der Liste, also auf jeder Stufe gezeichnet) aus LiDAR 2024, Fahrbahnmitte aus Orthofoto 2025 + LiDAR-MNT
+  // (Busspur am Bahnhof). Umrechnung LUREF → Spiel: Affin-Näherung von tools/lux/luref.py (Restfehler ≤ 0,23 m).
+  // Schlägt fehl, wenn sich der Spielrahmen (SHIFT/Ursprung) oder die Platzierung von Laternen/Bäumen/Straßen verschiebt.
+  const verm = await A.page.evaluate(() => {
+    const toGame = (E, N) => { const e = E - 64000, n = N - 63000; return [0.9981130953 * e - 0.0029108104 * n + 81.9804134, -0.0029188937 * e - 1.0008849218 * n - 218.1033327]; };
+    const REF = [['laterne', 63911.89, 62729.17, /^street_lamp_mast@/], ['baum', 64119.34, 62825.76, /^baum@/], ['fahrbahnmitte', 63942.24, 62732.2, null]];
+    const s = window.__letz.scene, w = window.__letz.world;
+    return REF.map(([name, E, N, re]) => {
+      const [x, z] = toGame(E, N); let best = 1e9;
+      if (re) { for (const m of s.meshes) { if (!re.test(m.name) || !m.thinInstanceCount) continue; for (const M of m.thinInstanceGetWorldMatrices()) { const t = M.getTranslation(); best = Math.min(best, Math.hypot(t.x - x, t.z - z)); } } }
+      else for (const r of w.roads) for (let i = 0; i + 5 < r.p.length; i += 3) { const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 3] - ax, dz = r.p[i + 4] - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z)); }
+      return { name, d: +best.toFixed(2) };
+    });
+  });
+  for (const v of verm) check(`Vermessung: ${v.name} am echten Ort (< 1,5 m)`, v.d < 1.5, `Abstand ${v.d} m zum amtlichen Messpunkt`);
+
   // Verkehr fährt
   const carMove = await A.page.evaluate(async () => {
     const cs = window.__letz.traffic.cars.filter(c => c.kind === 'traffic').slice(0, 10), a = cs.map(c => c.pos.clone());

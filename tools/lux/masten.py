@@ -42,8 +42,14 @@ class HttpRange:
 
 def fetch_member(url, name, dest):
     """eine unkomprimiert gespeicherte Datei aus einer entfernten ZIP-Datei holen"""
-    f = HttpRange(url); z = zipfile.ZipFile(f); info = z.getinfo(name)
-    assert info.compress_type == 0, 'erwartet: unkomprimiert gespeichert'
+    f = HttpRange(url); z = zipfile.ZipFile(f); info = next(i for i in z.infolist() if i.filename.split('/')[-1] == name)  # teils in Unterordner
+    if info.compress_type != 0:  # komprimiert: über zipfile entpacken (liest stückweise per Bereichsabfrage)
+        with z.open(info) as src, open(dest, 'wb') as o:
+            while True:
+                b = src.read(1 << 23)
+                if not b: break
+                o.write(b)
+        return dest
     f.seek(info.header_offset); hdr = f.read(30); nl, el = struct.unpack('<HH', hdr[26:30]); start = info.header_offset + 30 + nl + el
     req = urllib.request.Request(f.url, headers={'Range': f'bytes={start}-{start + info.file_size - 1}'})
     with urllib.request.urlopen(req) as r, open(dest, 'wb') as o:

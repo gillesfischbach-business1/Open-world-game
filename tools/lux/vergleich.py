@@ -199,7 +199,7 @@ def edges_overlay(foto, game):
 
 def main(cfg_path):
     cfg = json.load(open(cfg_path)); outdir = os.path.dirname(cfg_path); mpp = cfg['mpp']
-    world = json.load(open(os.path.join(ROOT, 'public/data/world.json')))
+    world = json.load(open(os.environ.get('LUX_WORLD') or os.path.join(ROOT, 'public/data/world.json')))  # LUX_WORLD: anderen Stand messen (vorher/nachher)
     rows = []
     for b in cfg['bereiche']:
         game = np.asarray(Image.open(b['file']).convert('RGB'))
