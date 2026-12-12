@@ -21,12 +21,31 @@ export interface Preset {
   people: number; seated: number; cars: number;
   peopleView: number; animView: number; trafficView: number; farClip: number;
   hdr: '1k' | '2k'; heroLight: boolean;
+  look: LookPreset;         // Optik-Effekte (Himmel, Wetter, Wind, Gras, Pfützen …) – siehe unten
+}
+/**
+ * Optik-Schalter je Stufe (Team Optik). Jeder neue Bild-Effekt hängt hier an einer Stufe,
+ * damit Handys (low/mid) flüssig bleiben und PCs (high/ultra) alles zeigen.
+ */
+export interface LookPreset {
+  clouds: 1 | 2 | 3 | 4;    // Himmel: Wolken-Feinheit (Rausch-Ebenen im Himmels-Shader)
+  rain: number;             // Regentropfen gleichzeitig um die Kamera
+  puddles: boolean;         // Pfützen mit Spiegelung bei Regen (sonst nur dunkler/glänzender Boden)
+  macro: boolean;           // Makro-Variation gegen sichtbare Textur-Kacheln
+  wind: boolean;            // Bäume wiegen sich im Wind
+  grass: number;            // Grasbüschel in der Nähe der Kamera (0 = aus)
+  contact: boolean;         // Kontaktschatten unter Autos, Menschen und Blëtz
+  shadowBoost: boolean;     // weichere, genauere Schatten (Kontaktverhärtung)
 }
 export const PRESETS: Record<Tier, Preset> = {
-  low:  { maxMP: 0.45, minScale: 0.45, shadows: 0,    ssao: false, bloom: false, msaa: 1, people: 10, seated: 6,  cars: 10, peopleView: 75,  animView: 35, trafficView: 200, farClip: 1400, hdr: '1k', heroLight: false },
-  mid:  { maxMP: 0.9,  minScale: 0.5,  shadows: 1024, ssao: false, bloom: true,  msaa: 1, people: 20, seated: 12, cars: 20, peopleView: 110, animView: 60, trafficView: 280, farClip: 3500, hdr: '2k', heroLight: true },
-  ultra: { maxMP: 3.7, minScale: 0.7, shadows: 4096, ssao: false, bloom: true, msaa: 4, ssr: false, people: 48, seated: 28, cars: 44, peopleView: 180, animView: 140, trafficView: 400, farClip: 8000, hdr: '2k', heroLight: true },
-  high: { maxMP: 2.2,  minScale: 0.6,  shadows: 2048, ssao: false,  bloom: true,  msaa: 4, people: 34, seated: 20, cars: 32, peopleView: 140, animView: 90, trafficView: 320, farClip: 8000, hdr: '2k', heroLight: true },
+  low:  { maxMP: 0.45, minScale: 0.45, shadows: 0,    ssao: false, bloom: false, msaa: 1, people: 10, seated: 6,  cars: 10, peopleView: 75,  animView: 35, trafficView: 200, farClip: 1400, hdr: '1k', heroLight: false,
+    look: { clouds: 2, rain: 450, puddles: false, macro: true, wind: false, grass: 0, contact: true, shadowBoost: false } },
+  mid:  { maxMP: 0.9,  minScale: 0.5,  shadows: 1024, ssao: false, bloom: true,  msaa: 1, people: 20, seated: 12, cars: 20, peopleView: 110, animView: 60, trafficView: 280, farClip: 3500, hdr: '2k', heroLight: true,
+    look: { clouds: 3, rain: 1000, puddles: true, macro: true, wind: true, grass: 1400, contact: true, shadowBoost: false } },
+  ultra: { maxMP: 3.7, minScale: 0.7, shadows: 4096, ssao: true, bloom: true, msaa: 4, ssr: false, people: 48, seated: 28, cars: 44, peopleView: 180, animView: 140, trafficView: 400, farClip: 8000, hdr: '2k', heroLight: true,
+    look: { clouds: 4, rain: 6000, puddles: true, macro: true, wind: true, grass: 9000, contact: true, shadowBoost: true } },
+  high: { maxMP: 2.2,  minScale: 0.6,  shadows: 2048, ssao: true,   bloom: true,  msaa: 4, people: 34, seated: 20, cars: 32, peopleView: 140, animView: 90, trafficView: 320, farClip: 8000, hdr: '2k', heroLight: true,
+    look: { clouds: 4, rain: 2800, puddles: true, macro: true, wind: true, grass: 5000, contact: true, shadowBoost: true } },
 };
 
 const KEY = 'letz-perf-v1';
@@ -88,11 +107,12 @@ export class PerfManager {
     if (q === 'low' || q === 'mid' || q === 'high' || q === 'ultra') { this.tier = q; this.forced = true; this.reasons = ['von Hand gewählt (?q=' + q + ')']; }
     else if (learned && learned.gpu === this.device.gpu) { this.tier = learned.tier; this.forced = false; this.reasons = [`auf diesem Gerät gelernt (zuletzt ${learned.fps.toFixed(0)} FPS)`]; }
     else { const c = chooseTier(this.device); this.tier = c.tier; this.reasons = c.reasons; this.forced = false; }
-    this.preset = { ...PRESETS[this.tier] };
+    this.preset = { ...PRESETS[this.tier], look: { ...PRESETS[this.tier].look } };
     if (this.device.mobile && !this.forced) {
       // Handy: weniger gleichzeitige Figuren und kleineres Himmelslicht (Speicher, Ladezeit, Grafikchip)
       const p = this.preset; p.people = Math.round(p.people * 0.55); p.seated = Math.round(p.seated * 0.5); p.cars = Math.round(p.cars * 0.7);
       p.hdr = '1k'; p.heroLight = false; p.animView = Math.min(p.animView, 30); p.peopleView = Math.min(p.peopleView, 80);
+      p.look.grass = Math.round(p.look.grass * 0.6); p.look.rain = Math.min(p.look.rain, 700); // Handy: weniger Grasbüschel und Tropfen (Füllrate)
     }
     this.target = this.device.mobile ? 40 : 50;
     this.note(`Start: Stufe ${this.tier} – ${this.reasons.join('; ')}`);

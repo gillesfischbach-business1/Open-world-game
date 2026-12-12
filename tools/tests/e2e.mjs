@@ -229,6 +229,43 @@ try {
   await shot(M.page, 'handy.png');
   await M.ctx.close();
   });
+
+  // ===== OPTIK (Team Optik): Wetterwechsel und Stufen-Schalter der Effekte =====
+  await section('Optik', async () => {
+  const O = await open('webgl&q=mid&h=13');
+  await O.page.evaluate(() => document.querySelector('.intro button')?.click());
+  const frames = (pg, n) => pg.evaluate(n => new Promise(r => { let k = 0; const end = Date.now() + 60000; const f = () => (++k >= n || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
+  await frames(O.page, 5);
+  const base = await O.page.evaluate(() => { const L = window.__letz, s = L.scene;
+    return { himmel: !!s.getMeshByName('himmel'), weather: L.env.weather, kinds: typeof L.env.setWeather, gras: s.getMeshByName('grasbueschel')?.thinInstanceCount ?? -1,
+      wind: !!s.getMaterialByName('laub')?.pluginManager?.getPlugin('Wind'), surf: !!s.getMaterialByName('asphalt')?.pluginManager?.getPlugin('Oberflaeche'),
+      kontakt: s.getMeshByName('kontaktschatten')?.thinInstanceCount ?? -1 }; });
+  check('Optik: eigener Himmel mit Wolken', base.himmel, base.himmel ? 'Himmels-Shader aktiv' : 'fehlt');
+  check('Optik (mid): Gras, Wind, Oberflächen, Kontaktschatten an', base.gras > 100 && base.wind && base.surf && base.kontakt > 0, `Grasbüschel ${base.gras}, Wind ${base.wind}, Oberflächen ${base.surf}, Kontaktschatten ${base.kontakt}`);
+  // Wetterwechsel: Meldung an Zuhörer, Regen fällt, Straßen werden nass – und wieder trocken/klar
+  const rain = await O.page.evaluate(async () => { const L = window.__letz, seen = [];
+    L.env.onWeather.add(e => seen.push(e.kind)); L.env.setWeather('rain', 0);
+    await new Promise(r => { let k = 0; const f = () => ++k >= 20 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); });
+    const ps = L.scene.particleSystems.find(p => p.name === 'regen');
+    return { seen, kind: L.env.weather, rain: +L.env.rain.toFixed(2), wet: +L.env.wet.toFixed(2), drops: ps ? ps.getActiveCount() : -1 }; });
+  check('Wetter: Regen setzt ein (Meldung, Tropfen, nasse Straßen)', rain.seen.includes('rain') && rain.kind === 'rain' && rain.rain > 0.5 && rain.wet > 0.5 && rain.drops > 0,
+    `Meldungen ${JSON.stringify(rain.seen)}, Regen ${rain.rain}, Nässe ${rain.wet}, Tropfen ${rain.drops}`);
+  await shot(O.page, 'regen.png');
+  const dry = await O.page.evaluate(async () => { const L = window.__letz; L.env.setWeather('clear', 0);
+    await new Promise(r => { let k = 0; const f = () => ++k >= 10 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); });
+    return { kind: L.env.weather, rain: +L.env.rain.toFixed(2), wet: +L.env.wet.toFixed(2) }; });
+  check('Wetter: zurück auf sonnig', dry.kind === 'clear' && dry.rain < 0.05 && dry.wet < 0.05, `Lage ${dry.kind}, Regen ${dry.rain}, Nässe ${dry.wet}`);
+  check('Optik: keine Fehler', O.errors.length === 0, O.errors.slice(0, 2).join(' | '));
+  await O.ctx.close();
+  // Stufe low: teure Effekte aus (kein Gras, kein Wind, keine Pfützen), Kontaktschatten bleiben
+  const Lo = await open('webgl&q=low&h=13');
+  await Lo.page.evaluate(() => document.querySelector('.intro button')?.click()); await frames(Lo.page, 5);
+  const low = await Lo.page.evaluate(() => { const s = window.__letz.scene, sp = s.getMaterialByName('asphalt')?.pluginManager?.getPlugin('Oberflaeche');
+    return { gras: !!s.getMeshByName('grasbueschel'), wind: !!s.getMaterialByName('laub')?.pluginManager?.getPlugin('Wind'), pfuetzen: !!sp?.usePuddles, kontakt: !!s.getMeshByName('kontaktschatten'), schatten: !!window.__letz.env.shadows }; });
+  check('Optik (low): Gras, Wind, Pfützen, Schatten aus – Kontaktschatten an', !low.gras && !low.wind && !low.pfuetzen && !low.schatten && low.kontakt, JSON.stringify(low));
+  check('Optik low: keine Fehler', Lo.errors.length === 0, Lo.errors.slice(0, 2).join(' | '));
+  await Lo.ctx.close();
+  });
 } finally {
   await browser.close(); server.close();
   const failed = results.filter(r => !r.ok);

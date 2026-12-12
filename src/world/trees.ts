@@ -73,10 +73,12 @@ export async function buildTrees(w: WorldData, scene: Scene, height: H, opt: { n
   const list = spots.slice(0, opt.max);
 
   // Materialien
-  const barkM = new PBRMaterial('rinde', scene); barkM.albedoTexture = new Texture(DIR + 'rinde.webp', scene); barkM.metallic = 0; barkM.roughness = 0.95;
+  const barkM = new PBRMaterial('rinde', scene); const bt = new Texture(DIR + 'rinde.webp', scene);
+  bt.uScale = 0.13; bt.uOffset = 0.02; bt.vScale = 0.28; bt.vOffset = 0.02; // nur der saubere Rindenbereich der Vorlage (ohne verschmierte Ränder)
+  barkM.albedoTexture = bt; barkM.albedoColor = new Color3(1.05, 1, 0.95); barkM.metallic = 0; barkM.roughness = 0.95;
   const leafM = new PBRMaterial('laub', scene); const lt = new Texture(DIR + 'laub.webp', scene); lt.hasAlpha = true;
   leafM.albedoTexture = lt; leafM.useAlphaFromAlbedoTexture = true; leafM.transparencyMode = PBRMaterial.MATERIAL_ALPHATEST; leafM.alphaCutOff = 0.45;
-  leafM.backFaceCulling = false; leafM.twoSidedLighting = true; leafM.metallic = 0; leafM.roughness = 0.75; leafM.albedoColor = new Color3(0.95, 1, 0.9);
+  leafM.backFaceCulling = false; leafM.twoSidedLighting = true; leafM.metallic = 0; leafM.roughness = 0.7; leafM.albedoColor = new Color3(0.9, 1, 0.82); leafM.environmentIntensity = 0.75;
   const multi = new MultiMaterial('baum', scene); multi.subMaterials = [barkM, leafM];
 
   // drei Varianten, je nah (viele Wolken) und fern (wenige große)
@@ -88,7 +90,7 @@ export async function buildTrees(w: WorldData, scene: Scene, height: H, opt: { n
     new SubMesh(0, 0, off, 0, b.idx.length, m); new SubMesh(1, off, l.count, b.idx.length, l.idx.length, m);
     m.setEnabled(false); return m;
   };
-  const tpl = [0, 1, 2].map(v => ({ near: variant(11 + v, 22), far: variant(11 + v, 6) }));
+  const tpl = [0, 1, 2].map(v => ({ near: variant(11 + v, 30), far: variant(11 + v, 7) })); // dichtere Kronen (Optik)
 
   const CELL = 64, cells = new Map<string, [number, number, number, number][][]>();
   list.forEach((s, i) => { const k = Math.floor(s[0] / CELL) + ',' + Math.floor(s[2] / CELL); let c = cells.get(k); if (!c) cells.set(k, c = [[], [], []]); c[i % 3].push(s); });
