@@ -106,6 +106,19 @@ export function buildGarages(scene: Scene, mats: Materials, plans: GaragePlan[],
         }
       }
     }
+    // Fußgänger-Zugänge auf Ebene 0: kurze Rampe vom Gelände auf die Platte (Stufe sonst zu hoch für Blëtz)
+    for (const [gx, gz, gw, gk] of P.gaps) {
+      if (gk !== 0 || gw > 1.5) continue;
+      let bi = -1, bd = 1e9, bt = 0;
+      for (let i = 0; i < n; i++) { const ax = ring[2 * i], az = ring[2 * i + 1], dx = ring[(2 * i + 2) % ring.length] - ax, dz = ring[(2 * i + 3) % ring.length] - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((gx - ax) * dx + (gz - az) * dz) / L2)), d = Math.hypot(ax + dx * t - gx, az + dz * t - gz); if (d < bd) { bd = d; bi = i; bt = t; } }
+      if (bi < 0 || bd > 2.5) continue;
+      const ax = ring[2 * bi], az = ring[2 * bi + 1], bx = ring[(2 * bi + 2) % ring.length], bz = ring[(2 * bi + 3) % ring.length], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+      const [nx, nz] = inward(ax, az, bx, bz), px = ax + (bx - ax) * bt, pz = az + (bz - az) * bt, y1 = Y(0) + 0.002;
+      const drop = y1 - height(px - nx * 3, pz - nz * 3); if (drop < 0.06) continue;
+      const len = Math.max(2.5, drop * 6), ox = px - nx * len, oz = pz - nz * len, y0 = Math.min(y1, height(ox, oz)) + 0.02, w = gw + 0.15;
+      face(F, [[ox - ux * w, y0, oz - uz * w], [ox + ux * w, y0, oz + uz * w], [px + ux * w, y1, pz + uz * w], [px - ux * w, y1, pz - uz * w]], [0, 1, 0], [[0, 0], [2 * w, 0], [2 * w, len], [0, len]]);
+      for (const sd of [-1, 1]) face(C, [[ox + ux * w * sd, y0 - 0.4, oz + uz * w * sd], [px + ux * w * sd, P.minGround - 0.3, pz + uz * w * sd], [px + ux * w * sd, y1, pz + uz * w * sd], [ox + ux * w * sd, y0, oz + uz * w * sd]], [ux * sd, 0, uz * sd]);
+    }
     // Stützen
     for (const [x, z] of P.columns) for (let k = 0; k < top; k++) obox(C, x, z, Y(k), Y(k + 1) - TH, 0.23, 0.23, 0, false);
     // Treppenhäuser bis zur Gebäudehöhe (aus den Kartendaten), Glasband als dunkler Stahl

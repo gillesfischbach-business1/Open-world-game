@@ -202,7 +202,7 @@ export class Network {
       for (let i = 0; i + 1 < p.x.length; i++) {
         const ax = p.x[i], az = p.z[i], bx = p.x[i + 1], bz = p.z[i + 1]; if (Math.min(ax, bx) > x + maxD || Math.max(ax, bx) < x - maxD || Math.min(az, bz) > z + maxD || Math.max(az, bz) < z - maxD) continue;
         const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-        const d = Math.hypot(ax + dx * t - x, az + dz * t - z) + Math.abs(p.y[i] - y) * 2; const L = Math.sqrt(L2);
+        const d = Math.hypot(ax + dx * t - x, az + dz * t - z) + (Number.isNaN(y) ? 0 : Math.abs(p.y[i] - y) * 2); /* y = NaN: Höhe egal */ const L = Math.sqrt(L2);
         if (d < maxD && (!best || d < best.d)) best = { p, s: p.s[i] + t * L, d, dx: dx / L, dz: dz / L };
       }
     }

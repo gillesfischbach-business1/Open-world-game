@@ -11,6 +11,8 @@ import type { Handling } from './handling';
  *  – Aufbau stößt an Wände/Boden (Strahlen vom Schwerpunkt zu den Ecken): Abprallen, Drehen, Überschlag möglich
  * Fester Zeitschritt (1/120 s, Teilschritte je Bild) – unabhängig von der Bildrate, auch ohne Darstellung rechenbar.
  */
+/** Anteil, um den die Seitenkräfte zum Schwerpunkt hin angehoben werden (0 = Aufstandspunkt, 1 = Schwerpunkt) */
+const ROLL_C = 0.55;
 export interface CarControls { throttle: number; steer: number; handbrake: boolean; /** Fahrhilfe 0…1 (Touch: 1) */ assist: number; }
 export interface PhysEnv { rays: Rays; wheelHit: (m: AbstractMesh) => boolean; bodyHit: (m: AbstractMesh) => boolean; }
 export interface Contact { point: Vector3; normal: Vector3; speed: number; }
@@ -127,8 +129,11 @@ export class CarBody {
       // Reibungskreis: Längskraft verbraucht Haftung quer (Durchdrehen → Heck kommt)
       const fl = Math.abs(Fx) / (mu || 1); if (fl > 1) { Fx /= fl; Fy = 0; } else Fy *= Math.sqrt(1 - fl * fl * 0.85);
       wh.slip = Math.min(1, Math.abs(alpha) * 4 + (hb ? Math.min(1, Math.abs(vL) / 6) : 0) + Math.max(0, fl - 0.95) * 3);
-      const f = fw.scaleInPlace(Fx).addInPlace(sw.scaleInPlace(Fy)).addInPlace(this.up.scale(Fs));
-      F.addInPlace(f); T.addInPlace(Vector3.Cross(rel, f));
+      // Seitenkraft greift am Rollzentrum an (halbe Höhe zwischen Aufstandspunkt und Schwerpunkt): Wanken ja, Kippen nur bei
+      // Stoß, Rampe oder Bordstein – sonst überschlagen sich hohe Autos schon beim Handbremsen-Wenden
+      const fy = sw.scaleInPlace(Fy), fxz = fw.scaleInPlace(Fx).addInPlace(this.up.scale(Fs));
+      const relY = rel.subtract(this.up.scale(Vector3.Dot(rel, this.up) * ROLL_C));
+      F.addInPlace(fxz).addInPlace(fy); T.addInPlace(Vector3.Cross(rel, fxz)).addInPlace(Vector3.Cross(relY, fy));
     }
     // Fahrhilfe: Gierrate an Lenkwunsch heranführen (aus bei Handbremse), mehr bei Touch
     const yr = Vector3.Dot(this.w, this.up), want = vF / h.wheelBase * Math.tan(-this.steer);
@@ -167,7 +172,8 @@ export class CarBody {
       const hit = env.rays.cast(this.pos, d, L, env.bodyHit); if (!hit) continue;
       const pen = L - hit.distance; let n = hit.normal; if (Vector3.Dot(n, d) > 0) n = n.scale(-1);
       this.pos.addInPlace(n.scale(pen * 0.9));
-      this.collide(hit.point, n, 0.3, 0.5);
+      // Unterboden streift den Boden (Auto steht noch auf den Rädern): kaum Reibung, sonst „stolpert“ es beim Rutschen und kippt
+      this.collide(hit.point, n, 0.3, n.y > 0.7 && this.upright > 0.6 ? 0.08 : 0.5);
     }
   }
   /** Stoß gegen unbewegliche Fläche (Normale n zeigt zum Auto) */
