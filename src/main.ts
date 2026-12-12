@@ -26,7 +26,7 @@ import { parkingSpots, Traffic, type Car } from './vehicles/traffic';
 import { Dialogue, loadDialog, type Line } from './game/dialogue';
 import { Missions } from './game/missions';
 import { Zap } from './fx/zap';
-import { Sound } from './fx/sound';
+import { GameAudio } from './fx/audio';
 import { Hud } from './ui/hud';
 import { Bubbles } from './ui/bubbles';
 
@@ -125,22 +125,24 @@ async function main() {
   });
   people.viewDist = P.peopleView; people.animDist = P.animView; traffic.viewDist = P.trafficView; player.camera.maxZ = P.farClip;
 
-  const hud = new Hud($('hud'), backend, quality, net, perf), zap = new Zap(scene), sound = new Sound(), missions = new Missions(scene);
+  const hud = new Hud($('hud'), backend, quality, net, perf), zap = new Zap(scene), missions = new Missions(scene);
+  // Ton: echte Aufnahmen, Mischpult, 3D (src/fx/audio) – Freischaltung bei erster Berührung/Taste
+  const sfx = new GameAudio(scene, { rail: world.rail, areas: world.osm.areas, cafe: { inside: cafe.inside, door: { x: CAFE_DOOR.x, y: height(CAFE_DOOR.x, CAFE_DOOR.z), z: CAFE_DOOR.z } }, height }, perf.device.mobile || quality === 'low');
   // Punktlichter (Blitz, Blaulicht) kosten jedes Pixel, auch ausgeschaltet – auf schwächeren Geräten ganz weglassen
   if (!P.heroLight) for (const n of ['blitzlicht', 'blaulicht']) scene.getLightByName(n)?.dispose();
   const say = (l: Line, big = false) => hud.toast(l, big);
-  missions.onDone = (t, r) => { sound.chime(); say([`✔ ${t[0]}`, r[0] + ' · ' + r[1]], true); };
+  missions.onDone = (t, r) => { sfx.audio.play('erfolg'); say([`✔ ${t[0]}`, r[0] + ' · ' + r[1]], true); };
 
   // ---------------- Spielzustand ----------------
   let car: Car | null = null, wanted = 0, unseen = 0, bustT = 0, charge = 100, talkWith: Person | null = null, talkCool = 0, wantClock = 0;
   const heat = () => Math.min(5, Math.floor(wanted));
   const crime = (n: number, why?: Line) => { const before = heat(); wanted = Math.min(5.99, wanted + n); unseen = 0; if (heat() > before && why) say(why); };
 
-  people.onKnock = () => { /* Zählung erfolgt beim Auslöser */ };
-  traffic.onCrash = (v) => { if (car && v > 6) { sound.thump(v / 8); missions.stats.crashes++; } };
+  people.onKnock = (p) => { sfx.people.knock(p.pos, people.list.filter(q => q.state === 'flee' && Vector3.DistanceSquared(q.pos, p.pos) < 400).length); };
+  traffic.onCrash = (v) => { if (car && v > 6) { sfx.vehicles.crash(v, car.pos); missions.stats.crashes++; } };
   traffic.onHitPerson = (pos, v) => {
     const p = people.list.find(q => q.pos === pos); if (!p || p.state === 'down') return;
-    people.knock(p, car ? car.pos : pos); sound.thump(v / 6); crime(1, ['Dat huet een gesinn! Police gëtt geruff.', 'Das hat jemand gesehen! Polizei wird gerufen.']);
+    people.knock(p, car ? car.pos : pos); sfx.vehicles.crash(Math.min(v, 9), pos); crime(1, ['Dat huet een gesinn! Police gëtt geruff.', 'Das hat jemand gesehen! Polizei wird gerufen.']);
   };
 
   const closeTalk = () => { hud.closeTalk(); if (talkWith?.state === 'talk') talkWith.state = talkWith.seat ? 'sit' : 'walk'; talkWith = null; talkCool = 0.8; };
@@ -167,32 +169,32 @@ async function main() {
     hud.openTalk('Kojot Kachkéis · Speisekaart', ['Moien! Wat dierf et sinn?', 'Hallo! Was darf es sein?'], choices, k => {
       if (k === 'bye') { closeTalk(); return; }
       if (k[0] === 'p') { openMenu(Number(k.slice(1))); return; }
-      const m = cafe.menu[Number(k)]; closeTalk(); charge = 100; sound.chime();
+      const m = cafe.menu[Number(k)]; closeTalk(); charge = 100; sfx.audio.play('erfolg', null, { vol: 0.6 });
       say([`${m[0]} – gutt Appetit!`, `${m[1]} – guten Appetit! Blëtz ist wieder voll geladen.`], true);
     });
   };
   const enterCar = (c: Car) => {
     const wasTraffic = c.kind === 'traffic', wasPolice = c.kind === 'police';
-    c.kind = 'player'; car = c; player.setDriving(true); missions.stats.steals++;
+    c.kind = 'player'; car = c; player.setDriving(true); missions.stats.steals++; sfx.vehicles.door(true, c.pos);
     if (wasPolice) crime(2, ['Du hues e Policeauto geklaut!', 'Du hast ein Polizeiauto geklaut!']);
     else if (wasTraffic) crime(1, ['Auto geklaut! De Chauffeur rifft d\'Police.', 'Auto geklaut! Der Fahrer ruft die Polizei.']);
     else say(['Asteigen – lass fueren!', 'Einsteigen – los geht\'s!']);
   };
   const exitCar = () => {
     if (!car) return; const c = car, f = c.fwd, right = new Vector3(-f.z, 0, f.x);
-    c.kind = traffic.police.includes(c) ? 'police' : 'parked'; c.speed = 0; car = null; sound.motor(null);
+    c.kind = traffic.police.includes(c) ? 'police' : 'parked'; c.speed = 0; car = null; sfx.vehicles.door(false, c.pos);
     player.setDriving(false, c.pos.add(right.scale(-2.4)).add(new Vector3(0, 1.4, 0)));
   };
   const doZap = () => {
     if (car) return;
     if (charge < 25) { say(['Keng Energie méi – waart e bëssen.', 'Keine Energie mehr – warte kurz.']); return; }
-    charge -= 25; sound.zap(); player.bletz.flash();
+    charge -= 25; player.bletz.flash();
     const from = player.position.add(new Vector3(0, 0.5, 0)).add(player.forward.scale(0.4));
     const p = people.zap(from, player.forward);
-    if (p) { zap.fire(from, p.pos.add(new Vector3(0, 1.0, 0))); missions.stats.zaps++; crime(heat() ? 0.6 : 0.4, ['Een huet d\'Police geruff!', 'Jemand hat die Polizei gerufen!']); return; }
+    if (p) { sfx.hero.zap(from, p.pos); zap.fire(from, p.pos.add(new Vector3(0, 1.0, 0))); missions.stats.zaps++; crime(heat() ? 0.6 : 0.4, ['Een huet d\'Police geruff!', 'Jemand hat die Polizei gerufen!']); return; }
     const c = traffic.nearest(from.add(player.forward.scale(5)), 6);
-    if (c) { zap.fire(from, c.pos.add(new Vector3(0, 1.2, 0))); c.stalled = 5; c.speed *= 0.2; if (c.kind === 'police') crime(1.5, ['Du hues d\'Police geschockt!', 'Du hast die Polizei geschockt!']); return; }
-    zap.fire(from, from.add(player.forward.scale(7)).add(new Vector3(0, 1.5, 0)));
+    if (c) { sfx.hero.zap(from, c.pos); zap.fire(from, c.pos.add(new Vector3(0, 1.2, 0))); c.stalled = 5; c.speed *= 0.2; if (c.kind === 'police') crime(1.5, ['Du hues d\'Police geschockt!', 'Du hast die Polizei geschockt!']); return; }
+    sfx.hero.zap(from, null); zap.fire(from, from.add(player.forward.scale(7)).add(new Vector3(0, 1.5, 0)));
   };
 
   // ---------------- Einführung ----------------
@@ -271,7 +273,7 @@ async function main() {
     const pos = car ? car.pos : player.position;
     const near = people.list.filter(p => p.root.isEnabled() && Vector3.DistanceSquared(p.pos, pos) < 3600).map(p => p.pos);
     const nd = hide.traffic ? 999 : traffic.update(dt, pos, car, car ? car.speed : player.speed, drive, near);
-    if (car) { player.followCar(dt, car.pos, car.yaw, car.speed, input); sound.motor(car.speed); }
+    if (car) player.followCar(dt, car.pos, car.yaw, car.speed, input);
     if (!hide.people) people.update(dt, pos, env.hour, heat(), hide.traffic ? [] : traffic.all);
     zap.update(dt); bubbles.update();
 
@@ -283,8 +285,7 @@ async function main() {
       const sp = Math.abs(car ? car.speed : player.speed);
       if (nd < 7 && sp < 2.5) { bustT += dt; if (bustT > 2.5) { bustT = 0; wanted = 0; if (car) exitCar(); say(['Erwëscht! D\'Police léisst dech mat enger Warnung goen.', 'Erwischt! Die Polizei lässt dich mit einer Verwarnung gehen.'], true); } }
       else bustT = Math.max(0, bustT - dt);
-      sound.sirene(Math.max(0, 1 - nd / 150));
-    } else { wanted = Math.max(0, wanted - dt * 0.03); sound.sirene(0); }
+    } else wanted = Math.max(0, wanted - dt * 0.03);
 
     // Hinweis
     let prompt = '';
@@ -295,13 +296,17 @@ async function main() {
     hud.setPrompt(prompt);
     const mv = missions.update({ stats: missions.stats, pos, inCar: !!car, heat: heat() }, height);
     hud.update(dt, { hour: env.hour, fps: engine.getFps(), pos, yaw: player.camYaw, heat: heat(), charge, speed: car ? car.speed : null, mission: mv, police: traffic.police.filter(c => c.kind === 'police').map(c => c.pos) });
+    // Ton: Zuhörer = Kamera, Blëtz, Fahrzeuge, Umgebung, Passanten
+    sfx.frame(dt, { camera: player.camera, car, throttle: input.move.y, steer: input.move.x, cars: hide.traffic ? [] : traffic.all, heat: heat(), hour: env.hour,
+      hero: { pos: player.position, speed: player.speed, vy: player.ctrl.getVelocity().y, sprint: input.sprint, driving: !!car, charge },
+      walkers: near.length ? people.list.filter(q => q.state === 'walk' && q.root.isEnabled()).map(q => ({ id: q, pos: q.pos, speed: q.speed })) : [] });
     input.endFrame();
   });
   engine.runRenderLoop(() => scene.render());
   // Cloud-Betrieb: Bild als Video an den Server, Eingaben vom Spieler zurück
   if (new URLSearchParams(location.search).has('stream')) { perf.target = 30; new Remote(scene, engine, input, canvas); }
   addEventListener('resize', () => { engine.resize(); perf.resize(); });
-  (window as unknown as { __letz: unknown }).__letz = { scene, player, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, cafeDoor: CAFE_DOOR, get car() { return car; }, crime,
+  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, cafeDoor: CAFE_DOOR, get car() { return car; }, crime,
     /** Werkzeug: Himmel als vorgefilterte .env-Datei (tools/sky/make_env.js) */
     makeEnv: async () => { const { EnvironmentTextureTools } = await import('@babylonjs/core'); const buf = await EnvironmentTextureTools.CreateEnvTextureAsync(scene.environmentTexture as never); let s2 = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) s2 += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s2); } };
 }

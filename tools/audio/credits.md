@@ -1,0 +1,74 @@
+| Datei | Quelle (Freesound) | Lizenz |
+|---|---|---|
+| `public/audio/schritt_asphalt.mp3` | „footsteps shoes walk road asphalt hard.flac“ von kyles – https://freesound.org/s/637556/ | CC0 1.0 |
+| `public/audio/schritt_gras.mp3` | „Hiking Boot Footsteps on Grass“ von Fission9 – https://freesound.org/s/521587/ | CC0 1.0 |
+| `public/audio/schritt_kies.mp3` | „Footsteps Dirt Gravel“ von PotatokingXII – https://freesound.org/s/352870/ | CC0 1.0 |
+| `public/audio/schritt_innen.mp3` | „Footsteps indoors wood floor.wav“ von jedg – https://freesound.org/s/505832/ | CC0 1.0 |
+| `public/audio/sprung.mp3` | „Whoosh“ von qubodup – https://freesound.org/s/60013/ | CC0 1.0 |
+| `public/audio/sprung.mp3` | „quick woosh“ von florianreichelt – https://freesound.org/s/683101/ | CC0 1.0 |
+| `public/audio/landung.mp3` | „Body fall_02.wav“ von deleted_user_2104797 – https://freesound.org/s/346694/ | CC0 1.0 |
+| `public/audio/landung.mp3` | „BODY FALL - V HVY - DIRT“ von leonelmail – https://freesound.org/s/504626/ | CC0 1.0 |
+| `public/audio/bruellen.mp3` | „LION ROAR“ von Podcapocalipsis – https://freesound.org/s/559600/ | CC0 1.0 |
+| `public/audio/bruellen_gross.mp3` | „Lion loud.mp3“ von Bidone – https://freesound.org/s/69570/ | CC0 1.0 |
+| `public/audio/knurren.mp3` | „lion_growls.wav“ von stratcat322 – https://freesound.org/s/270383/ | CC0 1.0 |
+| `public/audio/knurren.mp3` | „Angry tiger.wav“ von schots – https://freesound.org/s/439280/ | CC0 1.0 |
+| `public/audio/knistern.mp3` | „Electricity crackling“ von ihitokage – https://freesound.org/s/187363/ | CC0 1.0 |
+| `public/audio/blitz_zap.mp3` | „ELECTRIC_ZAP_001.wav“ von JoelAudio – https://freesound.org/s/136542/ | CC0 1.0 |
+| `public/audio/blitz_zap.mp3` | „Electrical Shock (Zap).wav“ von BigKahuna360 – https://freesound.org/s/160421/ | CC0 1.0 |
+| `public/audio/donner_nah.mp3` | „thunder crack.wav“ von cognito perceptu – https://freesound.org/s/347853/ | CC0 1.0 |
+| `public/audio/donner_nah.mp3` | „Thunderclap“ von Fission9 – https://freesound.org/s/534023/ | CC0 1.0 |
+| `public/audio/donner_nah.mp3` | „200817 Thunder, pretty close crack 4pm.flac“ von TRP – https://freesound.org/s/567945/ | CC0 1.0 |
+| `public/audio/donner_fern.mp3` | „thunder.rumble.ogg“ von xUMR – https://freesound.org/s/486557/ | CC0 1.0 |
+| `public/audio/donner_fern.mp3` | „Distant Thunder 4“ von Fission9 – https://freesound.org/s/581125/ | CC0 1.0 |
+| `public/audio/treffer_zisch.mp3` | „Spark“ von elliott.klein – https://freesound.org/s/189630/ | CC0 1.0 |
+| `public/audio/treffer_zisch.mp3` | „Electric zap.wav“ von michael_grinnell – https://freesound.org/s/512471/ | CC0 1.0 |
+| `public/audio/treffer_zisch.mp3` | „Electricity Sound“ von NachtmahrTV – https://freesound.org/s/556717/ | CC0 1.0 |
+| `public/audio/motor_klein_leer.mp3` | „Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02.wav“ von Nox_Sound – https://freesound.org/s/522225/ | CC0 1.0 |
+| `public/audio/motor_klein_fahrt.mp3` | „Car driving ambience“ von priesjensen – https://freesound.org/s/495795/ | CC0 1.0 |
+| `public/audio/motor_diesel_leer.mp3` | „engine idle van diesel exhaust CBC microwave truck side4 nearby.flac“ von kyles – https://freesound.org/s/453995/ | CC0 1.0 |
+| `public/audio/motor_diesel_fahrt.mp3` | „Cold start of old diesel car“ von Mullumbimby – https://freesound.org/s/622829/ | CC0 1.0 |
+| `public/audio/motor_sport_leer.mp3` | „Lambo idle and rev.mp3“ von cheesepuff – https://freesound.org/s/112075/ | CC0 1.0 |
+| `public/audio/motor_sport_fahrt.mp3` | „Lambo idle and rev.mp3“ von cheesepuff – https://freesound.org/s/112075/ | CC0 1.0 |
+| `public/audio/motor_bus.mp3` | „Bus Motor/Engine Sound Loop“ von qubodup – https://freesound.org/s/54909/ | CC0 1.0 |
+| `public/audio/motor_lkw.mp3` | „Diesel Truck Idling Front.wav“ von ibirdfilm – https://freesound.org/s/128160/ | CC0 1.0 |
+| `public/audio/motor_elektro.mp3` | „Electric Scooter Loop.WAV“ von pkri – https://freesound.org/s/587511/ | CC0 1.0 |
+| `public/audio/hupe.mp3` | „car horn.wav“ von keweldog – https://freesound.org/s/182474/ | CC0 1.0 |
+| `public/audio/hupe.mp3` | „Car Honking“ von MicktheMicGuy – https://freesound.org/s/434878/ | CC0 1.0 |
+| `public/audio/reifen.mp3` | „Chrysler LHS tire squeal 04 (04-25-2009).wav“ von audible-edge – https://freesound.org/s/71739/ | CC0 1.0 |
+| `public/audio/reifen_kurz.mp3` | „Tires Squeaking.aif“ von RutgerMuller – https://freesound.org/s/104026/ | CC0 1.0 |
+| `public/audio/aufprall_leicht.mp3` | „Clank Car Crash Collision“ von qubodup – https://freesound.org/s/151624/ | CC0 1.0 |
+| `public/audio/aufprall_leicht.mp3` | „Fast Collision“ von qubodup – https://freesound.org/s/332056/ | CC0 1.0 |
+| `public/audio/aufprall_schwer.mp3` | „Car Crash“ von squareal – https://freesound.org/s/237375/ | CC0 1.0 |
+| `public/audio/aufprall_schwer.mp3` | „Car Crash (with Glass)“ von magnuswaker – https://freesound.org/s/592388/ | CC0 1.0 |
+| `public/audio/glas.mp3` | „Glass Break“ von avrahamy – https://freesound.org/s/141563/ | CC0 1.0 |
+| `public/audio/explosion.mp3` | „Explosion_01.wav“ von tommccann – https://freesound.org/s/235968/ | CC0 1.0 |
+| `public/audio/explosion.mp3` | „BOOMING PUNCHY EXPLOSION - close, big SCHOEPS MK41.wav“ von misosound – https://freesound.org/s/251759/ | CC0 1.0 |
+| `public/audio/tuer_auf.mp3` | „opening_Car_door.wav“ von rnl – https://freesound.org/s/335102/ | CC0 1.0 |
+| `public/audio/tuer_auf.mp3` | „Car Door Handle.wav“ von RutgerMuller – https://freesound.org/s/50697/ | CC0 1.0 |
+| `public/audio/tuer_zu.mp3` | „car door close.wav“ von monotraum – https://freesound.org/s/208695/ | CC0 1.0 |
+| `public/audio/sirene.mp3` | „Martinshorn (Siren) 2“ von TitanKaempfer – https://freesound.org/s/811916/ | CC0 1.0 |
+| `public/audio/sirene_vorbei.mp3` | „German Police Car“ von Breviceps – https://freesound.org/s/581381/ | CC0 1.0 |
+| `public/audio/druckluft.mp3` | „air_brakes_loud_fade_out.wav“ von rabbydaw – https://freesound.org/s/504865/ | CC0 1.0 |
+| `public/audio/druckluft.mp3` | „air brake sound effect“ von okpato123 – https://freesound.org/s/801435/ | CC0 1.0 |
+| `public/audio/blinker.mp3` | „Turn signal“ von artemditkovsky – https://freesound.org/s/860718/ | CC0 1.0 |
+| `public/audio/stadt_ruhig.mp3` | „citystreet3.wav“ von moxobna – https://freesound.org/s/36734/ | CC0 1.0 |
+| `public/audio/stadt_dicht.mp3` | „Paris_traffic.wav“ von lupalenzuela – https://freesound.org/s/512142/ | CC0 1.0 |
+| `public/audio/voegel.mp3` | „bird chirps5.wav“ von keweldog – https://freesound.org/s/184870/ | CC0 1.0 |
+| `public/audio/grillen.mp3` | „crickets“ von FreethinkerAnon – https://freesound.org/s/129678/ | CC0 1.0 |
+| `public/audio/wind.mp3` | „wind.ogg“ von sleepCircle – https://freesound.org/s/22331/ | CC0 1.0 |
+| `public/audio/stimmen_platz.mp3` | „Busy Room Ambience / People talking in background #2“ von Breviceps – https://freesound.org/s/465699/ | CC0 1.0 |
+| `public/audio/cafe_innen.mp3` | „People talking at cafe ambience“ von priesjensen – https://freesound.org/s/482990/ | CC0 1.0 |
+| `public/audio/regen.mp3` | „Light Rain“ von soundrecorder7 – https://freesound.org/s/167034/ | CC0 1.0 |
+| `public/audio/zug_vorbei.mp3` | „Commuter train passing.mp3“ von PirateScottie – https://freesound.org/s/608267/ | CC0 1.0 |
+| `public/audio/zug_bremsen.mp3` | „Braking Train.WAV“ von jonsept – https://freesound.org/s/449912/ | CC0 1.0 |
+| `public/audio/ausruf.mp3` | „Gasp.wav“ von Dvideoguy – https://freesound.org/s/207779/ | CC0 1.0 |
+| `public/audio/ausruf.mp3` | „Gasp.“ von bacruz666 – https://freesound.org/s/341908/ | CC0 1.0 |
+| `public/audio/ausruf.mp3` | „Vocal Man Hit 'Ohhh'.aif“ von RutgerMuller – https://freesound.org/s/50924/ | CC0 1.0 |
+| `public/audio/schrei.mp3` | „Girl_Scream_Short.wav“ von tcrocker68 – https://freesound.org/s/235590/ | CC0 1.0 |
+| `public/audio/menge_schreck.mp3` | „Crowd shock.wav“ von deleted_user_2104797 – https://freesound.org/s/324898/ | CC0 1.0 |
+| `public/audio/umfallen.mp3` | „Body fall_02.wav“ von deleted_user_2104797 – https://freesound.org/s/346694/ | CC0 1.0 |
+| `public/audio/umfallen.mp3` | „BODY FALL - V HVY - DIRT“ von leonelmail – https://freesound.org/s/504626/ | CC0 1.0 |
+| `public/audio/klick.mp3` | „menu click“ von Leszek_Szary – https://freesound.org/s/146721/ | CC0 1.0 |
+| `public/audio/klick.mp3` | „Videogame Menu BUTTON CLICK“ von Christopherderp – https://freesound.org/s/342200/ | CC0 1.0 |
+| `public/audio/erfolg.mp3` | „Success Jingle“ von Kastenfrosch – https://freesound.org/s/521949/ | CC0 1.0 |
+| `public/audio/fahndung.mp3` | „aircraftalarm.wav“ von guitarguy1985 – https://freesound.org/s/57806/ | CC0 1.0 |

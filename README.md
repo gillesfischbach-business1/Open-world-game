@@ -47,9 +47,10 @@ Link-Optionen: `?q=low|mid|high` (Grafikstufe), `?webgl` (WebGL2 erzwingen), `?d
 | `src/npc` | Menschen: Gehwege, Plaudern, Reaktionen |
 | `src/vehicles` | Verkehr, Fahren, Polizei |
 | `src/game` | Gespräche, Missionen, Speicherstand |
-| `src/fx` | Blitz-Effekt, Klänge |
+| `src/fx` | Blitz-Effekt; Ton-System `src/fx/audio` (Mischpult, 3D, Motoren, Umgebung – Namen in `names.ts`) |
 | `src/ui` | Oberfläche, Ladebildschirm |
 | `public/data` | Kartendaten, Dialoge, Stimmen |
 | `public/assets` | Texturen, Himmels-Panorama, 3D-Modelle |
+| `public/audio` | echte Klänge (CC0, MP3), gebaut mit `tools/audio/build_audio.py` |
 
 Quellen und Lizenzen: siehe [CREDITS.md](CREDITS.md).
