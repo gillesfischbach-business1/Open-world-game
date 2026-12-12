@@ -8,6 +8,11 @@
 | Haltestellen-Namen, Briefkästen, Ladesäulen (public/data/lux.json, erzeugt mit tools/osm/lux_extract.py) | © OpenStreetMap-Mitwirkende | ODbL 1.0 |
 | Straßenschilder, Verkehrszeichen, Kennzeichen, Fahnen, Plakate (Team LUXEMBURG) – im Code gezeichnet, keine Fremdgrafik; Plakate erfunden, keine echten Marken | eigene Arbeit | – |
 | Ortsfakten (Hochöfen, Massenoire, Rockhal, Uni, Gratis-ÖPNV) – nachgeschlagen, nur als Fakten verwendet; Schreibweise Lëtzebuergesch geprüft mit dem LOD | [lod.lu](https://lod.lu), Fond Belval, Rockhal, Uni Luxemburg | Fakten (nicht geschützt) |
+| Orthophoto officielle 2025 (édition été) – Referenz für die Lage (Mess-Werkzeug tools/lux/vergleich.mjs), nicht im Spiel enthalten | ACT Luxembourg, [data.public.lu](https://data.public.lu/fr/datasets/orthophoto-officielle-du-grand-duche-de-luxembourg-edition-ete-2025/) / WMS geoportail.lu | CC0 |
+| Gelände (Höhen) aus LiDAR 2024 MNT 50 cm; Brückenhöhen aus LiDAR 2024 MNS (tools/lux/gelaende.py, strassen.py) | ACT Luxembourg, [data.public.lu „Lidar 2024 – Relevé 3D“](https://data.public.lu/fr/datasets/lidar-2024-releve-3d-du-territoire-luxembourgeois/) | CC0 |
+| Baumstandorte, -höhen, Kronenbreiten (public/data/trees.json, tools/lux/baeume.py) | ACT Luxembourg, [data.public.lu „LiDAR 2024 – Arbres“](https://data.public.lu/fr/datasets/lidar-2024-arbres/) | CC0 |
+| Laternenstandorte aus der LiDAR-Punktwolke 2024 (public/data/masten.json, tools/lux/masten.py) | ACT Luxembourg, data.public.lu „Lidar 2024 – Relevé 3D“ | CC0 |
+| Fahrbahnbreiten gemessen an Orthofoto 2025 + LiDAR-MNT 2024 (tools/lux/strassen.py) | ACT Luxembourg | CC0 |
 | Texturen (Asphalt, Pflaster, Gras, Putz, Beton, Fassade, Ziegel, Rost, Dachziegel, Kies, Erde, Wellblech, Hausputz) | [Poly Haven](https://polyhaven.com) | CC0 |
 | Himmels-Panorama „kloofendal_48d_partly_cloudy_puresky“ | [Poly Haven](https://polyhaven.com) | CC0 |
 | Himmel als vorgefilterte .env-Fassung (Handys) – aus demselben Panorama (tools/sky/make_env.js) | Poly Haven | CC0 |
