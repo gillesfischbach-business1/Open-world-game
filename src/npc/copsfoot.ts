@@ -60,7 +60,7 @@ export class CopsOnFoot {
     if (this.ready && heat >= COPS.minHeat && onFoot && this.list.length + 2 <= COPS.max)
       for (const car of this.traffic.police) {
         if (car.kind !== 'police' || this.dropped.has(car) || car.root.isDisposed() || Vector3.Distance(car.pos, player) > COPS.exitDist) continue;
-        car.stalled = 1e9; car.speed *= 0.3; this.dropped.add(car); this.spawn(car, 1); this.spawn(car, -1); break;
+        car.stalled = 1e6; car.speed *= 0.3; this.dropped.add(car); // wartet (1e6); Wracks haben 1e9 und bleiben stehen this.spawn(car, 1); this.spawn(car, -1); break;
       }
     this.list.forEach((c, i) => {
       // jeder Polizist kommt aus einer anderen Richtung (nicht übereinander)
@@ -117,7 +117,7 @@ export class CopsOnFoot {
     });
     // aufräumen: eingestiegen, zu weit weg, Wagen weg
     for (const c of this.list.filter(c => (c.state === 'leave' && c.t < -50) || Vector3.Distance(c.pos, player) > 160)) {
-      if (c.car && !this.list.some(o => o !== c && o.car === c.car && !(o.state === 'leave' && o.t < -50))) { c.car.stalled = 0; this.dropped.delete(c.car); }
+      if (c.car && !this.list.some(o => o !== c && o.car === c.car && !(o.state === 'leave' && o.t < -50))) { if (c.car.stalled < 2e6) c.car.stalled = 0; this.dropped.delete(c.car); }
       for (const a of Object.values(c.h.anims)) a?.dispose(); c.h.root.dispose(); this.list.splice(this.list.indexOf(c), 1);
     }
     for (const car of [...this.dropped]) if (car.root.isDisposed()) this.dropped.delete(car);
