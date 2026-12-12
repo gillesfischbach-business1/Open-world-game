@@ -25,7 +25,7 @@ export class Grass {
     for (const r of w.rail) line(r.p, 3, 6);
     for (const b of w.B) poly(b[3]);
     const A = w.osm.areas;
-    for (const k of ['parking', 'plaza', 'construction', 'farmyard', 'pitch', 'playground', 'water', 'basin', 'pool', 'railway', 'rock']) for (const f of A[k] || []) poly(f);
+    for (const k of ['parking', 'plaza', 'construction', 'farmyard', 'pitch', 'playground', 'water', 'basin', 'pool', 'rock']) for (const f of A[k] || []) poly(f);
     for (const f of w.W) poly(f);
     const img = g.getImageData(0, 0, this.mw, this.mh).data; this.mask = new Uint8Array(this.mw * this.mh);
     for (let i = 0; i < this.mask.length; i++) this.mask[i] = img[i * 4] > 128 ? 1 : 0;
@@ -43,12 +43,12 @@ export class Grass {
     tex.update(); tex.hasAlpha = true; tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
     const m = new PBRMaterial('grasbueschel', scene);
     m.albedoTexture = tex; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = PBRMaterial.MATERIAL_ALPHATEST; m.alphaCutOff = 0.4;
-    m.backFaceCulling = false; m.metallic = 0; m.roughness = 0.9; m.albedoColor = new Color3(0.95, 1, 0.9); m.environmentIntensity = 0.7;
+    m.backFaceCulling = false; m.metallic = 0; m.roughness = 0.9; m.albedoColor = new Color3(0.62, 0.7, 0.5); m.environmentIntensity = 0.6;
     new WindPlugin(m, 14, 0.02);
     // ---- Büschel: drei gekreuzte Karten, Normalen nach oben (weiches Licht wie der Rasen darunter) ----
     const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let k = 0; k < 3; k++) {
-      const an = k * Math.PI / 3 + 0.3, dx = Math.cos(an) * 0.32, dz = Math.sin(an) * 0.32, H = 0.32, b = pos.length / 3;
+      const an = k * Math.PI / 3 + 0.3, dx = Math.cos(an) * 0.28, dz = Math.sin(an) * 0.28, H = 0.26, b = pos.length / 3;
       pos.push(-dx, 0, -dz, dx, 0, dz, dx, H, dz, -dx, H, -dz);
       for (let v = 0; v < 4; v++) nor.push(0, 1, 0);
       uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3);

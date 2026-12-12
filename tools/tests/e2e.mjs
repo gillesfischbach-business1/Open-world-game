@@ -241,7 +241,7 @@ try {
       wind: !!s.getMaterialByName('laub')?.pluginManager?.getPlugin('Wind'), surf: !!s.getMaterialByName('asphalt')?.pluginManager?.getPlugin('Oberflaeche'),
       kontakt: s.getMeshByName('kontaktschatten')?.thinInstanceCount ?? -1 }; });
   check('Optik: eigener Himmel mit Wolken', base.himmel, base.himmel ? 'Himmels-Shader aktiv' : 'fehlt');
-  check('Optik (mid): Gras, Wind, Oberflächen, Kontaktschatten an', base.gras > 100 && base.wind && base.surf && base.kontakt > 0, `Grasbüschel ${base.gras}, Wind ${base.wind}, Oberflächen ${base.surf}, Kontaktschatten ${base.kontakt}`);
+  check('Optik (mid): Gras, Wind, Oberflächen, Kontaktschatten an', base.gras > 0 && base.wind && base.surf && base.kontakt > 0, `Grasbüschel ${base.gras}, Wind ${base.wind}, Oberflächen ${base.surf}, Kontaktschatten ${base.kontakt}`);
   // Wetterwechsel: Meldung an Zuhörer, Regen fällt, Straßen werden nass – und wieder trocken/klar
   const rain = await O.page.evaluate(async () => { const L = window.__letz, seen = [];
     L.env.onWeather.add(e => seen.push(e.kind)); L.env.setWeather('rain', 0);

@@ -31,6 +31,8 @@ export class Weather {
     const q = new URLSearchParams(location.search).get('wetter');
     if (q && (WEATHER_KINDS as string[]).includes(q)) { this.set(q as WeatherKind, 0); }
     this.nextIn = 0.6 + Math.random() * 0.8; // erster Wechsel nach 0,6–1,4 Spielstunden
+    // Messungen (?bench, ?diag) und automatische Tests: gleichbleibendes Wetter, damit Ergebnisse vergleichbar sind
+    const u = new URLSearchParams(location.search); if (u.has('bench') || u.has('diag') || (navigator.webdriver && !u.has('stream'))) this.auto = false; // Cloud-Betrieb (?stream) wechselt normal
   }
   /** Wetter von Hand setzen; fade = Übergangszeit in Sekunden (0 = sofort) */
   set(kind: WeatherKind, fade = 20, keepAuto = false) {
@@ -51,9 +53,9 @@ export class Weather {
     const box = new BoxParticleEmitter(); box.minEmitBox = new Vector3(-16, 9, -16); box.maxEmitBox = new Vector3(16, 14, 16);
     box.direction1 = new Vector3(0.6, -10, 0.2); box.direction2 = new Vector3(0.9, -10, 0.4); ps.particleEmitterType = box;
     ps.minEmitPower = 1; ps.maxEmitPower = 1.25; ps.minLifeTime = 1.15; ps.maxLifeTime = 1.45; ps.updateSpeed = 1 / 60;
-    ps.minSize = 1; ps.maxSize = 1; ps.minScaleX = 0.012; ps.maxScaleX = 0.02; ps.minScaleY = 0.45; ps.maxScaleY = 0.7;
+    ps.minSize = 1; ps.maxSize = 1; ps.minScaleX = 0.008; ps.maxScaleX = 0.014; ps.minScaleY = 0.35; ps.maxScaleY = 0.6;
     ps.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED; ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-    ps.color1 = new Color4(0.75, 0.8, 0.88, 0.42); ps.color2 = new Color4(0.65, 0.7, 0.8, 0.3); ps.colorDead = new Color4(0.7, 0.75, 0.85, 0.25);
+    ps.color1 = new Color4(0.75, 0.8, 0.88, 0.3); ps.color2 = new Color4(0.65, 0.7, 0.8, 0.2); ps.colorDead = new Color4(0.7, 0.75, 0.85, 0.25);
     ps.emitRate = 0; ps.isLocal = false; ps.renderingGroupId = 0;
     ps.start();
   }

@@ -18,6 +18,7 @@ export class BakedAO {
     const px = g.getImageData(0, 0, c.width, c.height).data;
     const tex = new Texture(base + 'ao.png', scene, false, false, Texture.BILINEAR_SAMPLINGMODE); // Zeile 0 = Norden = v 0
     tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE; tex.coordinatesIndex = 1;
+    tex.gammaSpace = false; // Werte sind schon linear (Sichtbarkeit 0..1) – sonst wird der Boden doppelt abgedunkelt
     return new BakedAO(tex, px, meta);
   }
   /** Sichtbarkeit des Himmels 0..1 an Weltposition (bilinear) */

@@ -16,7 +16,7 @@ export interface MatDef {
   /** Stärke der großflächigen Helligkeitsschwankung (Standard 0.14) */ macro?: number;
 }
 const DEFS: Record<string, MatDef> = {
-  asphalt: { tex: 'asphalt025a', size: 5, tint: new Color3(0.78, 0.78, 0.8), rough: 1, roughMap: true, kind: 0, macro: 0.12 },           // sauberer, feiner Asphalt (ambientCG Asphalt025A)
+  asphalt: { tex: 'asphalt025a', size: 5, tint: new Color3(1.75, 1.75, 1.8), rough: 1, roughMap: true, kind: 0, macro: 0.12 },           // sauberer, feiner Asphalt (ambientCG Asphalt025A)
   paving: { tex: 'pavers108', size: 2.4, tint: new Color3(0.93, 0.93, 0.92), rough: 1, roughMap: true, kind: 0, macro: 0.08 },         // heller Betonstein der Gehwege
   grass: { tex: 'grass004', size: 3.2, tint: new Color3(0.86, 0.95, 0.8), rough: 1, kind: 1, macro: 0.2 },             // Rasen (ambientCG Grass004)
   plaster: { tex: 'grey_plaster', size: 4, rough: 0.9, kind: 2 },
@@ -27,7 +27,7 @@ const DEFS: Record<string, MatDef> = {
   rust: { tex: 'rusty_metal_02', size: 4, rough: 0.7, metal: 0.4, kind: 2 },
   // nach Straßenfotos von Belval (Panoramax, CC-BY-SA – nur als Vorlage): helle Steinfassaden der Büros, rote „Terres Rouges“
   office: { tex: 'grey_plaster', size: 3, tint: new Color3(0.93, 0.88, 0.8), rough: 0.7, bump: 0.5, kind: 2, macro: 0.06 },
-  plaza: { tex: 'slabs128', size: 3, tint: new Color3(0.52, 0.52, 0.54), rough: 1, roughMap: true, kind: 0, macro: 0.08 },            // dunkle Platten der Plätze (Orthofoto)
+  plaza: { tex: 'pavers108', size: 3.6, tint: new Color3(0.5, 0.5, 0.52), rough: 1, roughMap: true, kind: 0, macro: 0.06 },            // dunkles, ruhiges Platzpflaster (Orthofoto)
   red: { tex: 'grey_plaster', size: 3, tint: new Color3(0.78, 0.1, 0.08), rough: 0.45, bump: 0.3, kind: 2, macro: 0.05 },
   house: { tex: 'painted_plaster_wall', size: 3, rough: 0.92, bump: 0.6, kind: 2, macro: 0.06 },                         // Putz der Wohnhäuser (Tönung je Haus)
   roofTile: { tex: 'grey_roof_tiles', size: 2.5, tint: new Color3(0.55, 0.56, 0.6), rough: 0.7, kind: 0 },   // dunkle Ziegel/Schiefer wie in Luxemburg üblich

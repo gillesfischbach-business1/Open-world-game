@@ -154,7 +154,7 @@ export class Look {
  * Anstrahlung von unten (Flutlicht am Fuß): Licht wird mit der Materialfarbe multipliziert, nimmt mit der Höhe ab,
  * Farbe wandert von Warmweiß/Orange (unten) zu Rotviolett (oben) – wie die abendliche Beleuchtung der Hochöfen.
  */
-class FloodPlugin extends MaterialPluginBase {
+export class FloodPlugin extends MaterialPluginBase {
   strength = 0; baseY = 0; gain = 1;
   constructor(material: Material) { super(material, 'Flutlicht', 230, { FLOOD: false }); this.doNotSerialize = true; this._enable(true); }
   getClassName() { return 'FloodPlugin'; }

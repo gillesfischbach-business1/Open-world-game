@@ -44,7 +44,7 @@ export class Environment {
   /** Wetter von Hand setzen (fade in Sekunden; 0 = sofort) */
   setWeather(kind: WeatherKind, fade = 20) { this.wx.set(kind, fade); }
 
-  private farK = 1; private fogBase = 0.0012; private sunDir = new Vector3(); private lastTint = -1; private lastHour = -1; private exposureBase = 1;
+  private acc = 0; private farK = 1; private fogBase = 0.0012; private sunDir = new Vector3(); private lastTint = -1; private lastHour = -1; private exposureBase = 1.12;
   private reflBase = new WeakMap<PBRMaterial, Color3>(); private envBase = 0.85;
   constructor(private scene: Scene, private camera: Camera, P: Preset) {
     const quality = P.shadows >= 2048 ? 'high' : P.shadows > 0 ? 'mid' : 'low', ultra = P.shadows >= 4096;
@@ -77,8 +77,7 @@ export class Environment {
     p.bloomEnabled = P.bloom; p.bloomThreshold = 0.9; p.bloomWeight = 0.22; p.bloomKernel = quality === 'low' ? 32 : 64; p.bloomScale = 0.5;
     p.imageProcessingEnabled = true;
     const ip = p.imageProcessing; ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    ip.exposure = 1; ip.contrast = 1.08; ip.vignetteEnabled = true; ip.vignetteWeight = 1.1; ip.vignetteColor = new Color4(0.02, 0.03, 0.05, 0);
-    ip.vignetteCameraFov = 1.0;
+    ip.exposure = 1; ip.contrast = 1.08; ip.vignetteEnabled = true; ip.vignetteWeight = 0.9; ip.vignetteColor = new Color4(0, 0, 0, 0);
     ip.colorCurvesEnabled = true; const cc = ip.colorCurves!;
     cc.globalSaturation = 6; cc.highlightsHue = 40; cc.highlightsDensity = 6; cc.shadowsHue = 215; cc.shadowsDensity = 14; cc.shadowsSaturation = 10; cc.midtonesHue = 200; cc.midtonesDensity = 2;
     p.sharpenEnabled = quality === 'high'; if (p.sharpenEnabled) { p.sharpen.edgeAmount = 0.18; p.sharpen.colorAmount = 1; }
@@ -94,7 +93,9 @@ export class Environment {
     scene.onBeforeRenderObservable.add(() => {
       const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
       const step = this.lastHour < 0 ? 0 : ((this.hour - this.lastHour + 24) % 24); this.lastHour = this.hour;
-      FX.time += dt; this.wx.update(dt, step < 1 ? step : 0); this.apply(dt);
+      FX.time += dt; this.wx.update(dt, step < 1 ? step : 0);
+      // Licht/Himmel ~20× pro Sekunde reicht (spart Rechenzeit auf Handys); bei Blitzen jedes Bild
+      this.acc += dt; if (this.acc >= 0.05 || this.wx.flash > 0) { this.apply(this.acc); this.acc = 0; }
     });
     this.setHour(this.hour);
   }
@@ -120,15 +121,15 @@ export class Environment {
     const w = this.wx, s = sunVector(this.hour, this.sunDir), el = s.y, cov = w.cover, rain = w.rain, dk = darknessAt(this.hour);
     this.darkness = dk;
     // Sonne: Farbe nach Höhe (tief = orange), Stärke nach Höhe und Wolken
-    const low = 1 - smooth(0.02, 0.35, el), day = smooth(-0.02, 0.12, el);
+    const low = 1 - smooth(0.02, 0.5, el), day = smooth(-0.02, 0.12, el); // ab ~30° Sonnenhöhe wärmer (Abendlicht)
     const sunCol = mixC(new Color3(1, 0.96, 0.9), new Color3(1, 0.58, 0.3), low);
     const sunVis = (1 - Math.pow(cov, 2.2) * 0.88) * (1 - rain * 0.5);
     this.sun.direction.set(-s.x, -Math.max(0.05, el), -s.z); this.sun.direction.normalize();
     this.sun.diffuse = sunCol; this.sun.intensity = 4.6 * day * sunVis;
     // Himmelsfarben: Tag (klar, leicht kühl), Abendrot, Nacht, Bewölkung
     const nightK = smooth(0.0, 1, dk);
-    let zen = mixC(new Color3(0.16, 0.32, 0.68), new Color3(0.13, 0.2, 0.42), low);
-    let hor = mixC(new Color3(0.62, 0.72, 0.86), new Color3(1.05, 0.62, 0.38), low * day + low * 0.3 * (1 - day));
+    let zen = mixC(new Color3(0.12, 0.28, 0.72), new Color3(0.13, 0.2, 0.42), low);
+    let hor = mixC(new Color3(0.5, 0.66, 0.92), new Color3(1.05, 0.62, 0.38), low * day + low * 0.3 * (1 - day));
     const grey = lerp(0.72, 0.36, rain) * lerp(1, 0.75, low);
     zen = mixC(zen, new Color3(grey * 0.92, grey * 0.96, grey * 1.04), smooth(0.4, 0.95, cov));
     hor = mixC(hor, new Color3(grey * 1.02, grey * 1.04, grey * 1.08), smooth(0.45, 0.95, cov));
@@ -139,18 +140,18 @@ export class Environment {
     const cSh = mixC(new Color3(0.55, 0.6, 0.7), new Color3(grey * 0.62, grey * 0.65, grey * 0.7), smooth(0.5, 1, cov));
     const cn = 1 - nightK * 0.97;
     // Dunst: Farbe = Horizont, Dichte nach Wetter
-    const fog = mixC(hor, sky, 0.15);
+    const fog = mixC(hor, new Color3(0.78, 0.82, 0.88).scale(lerp(1, 0.6, rain) * (1 - nightK * 0.95)), 0.35); // etwas heller/grauer als der Himmel: Dunst
     this.scene.fogColor.copyFrom(fog);
     this.scene.fogDensity = this.fogBase * (1 + cov * 0.8 + rain * 2.2) * (this.farK);
     const st: SkyState = {
       sunDir: s, zenith: zen, horizon: hor, sunCol: sunCol.scale(1.6 * day), fog, cloudLit: cLit.scale(cn * (0.25 + 0.75 * day)), cloudShade: cSh.scale(cn * (0.3 + 0.7 * day)),
-      cover: cov, cloudDark: rain * 0.6, night: nightK, flash: w.flash, haze: lerp(7, 3, cov), disc: 22,
+      cover: cov, cloudDark: rain * 0.6, night: nightK, flash: w.flash, haze: lerp(14, 4, cov), disc: 22,
     };
     this.sky.set(st, dt);
     // Umgebungslicht: Himmel-Panorama, getönt nach Tageszeit/Wetter; Himmelslicht (Hemi) als weiche Aufhellung
-    const amb = lerp(1, 0.04, nightK) * lerp(1, 0.8, rain) + w.flash * 1.5;
+    const amb = lerp(1, 0.06, nightK) * lerp(1, 0.8, rain);
     this.scene.environmentIntensity = this.envBase * amb;
-    this.hemi.intensity = (0.32 + cov * 0.35) * amb + nightK * 0.06; // nachts etwas Mondlicht
+    this.hemi.intensity = (0.32 + cov * 0.35) * amb + nightK * 0.13 + w.flash * 2.5; // Blitz hellt alles kurz auf // nachts etwas Mondlicht
     this.hemi.diffuse = mixC(mixC(sky, new Color3(1, 1, 1), 0.4), new Color3(0.45, 0.55, 0.85), nightK);
     this.hemi.groundColor = mixC(new Color3(0.3, 0.29, 0.26), new Color3(0.06, 0.05, 0.05), nightK);
     // Spiegelungen der Umgebung tönen (Abendrot, grauer Regenhimmel, Nacht) – nur bei merklicher Änderung
@@ -158,7 +159,7 @@ export class Environment {
     const key = Math.round(tint.r * 50) * 10000 + Math.round(tint.g * 50) * 100 + Math.round(tint.b * 50);
     if (key !== this.lastTint) { this.lastTint = key; this.tintReflections(tint); }
     // Belichtung: wie eine Kamera mit Automatik – nachts und bei Regen etwas heller belichten
-    this.pipeline.imageProcessing.exposure = this.exposureBase * lerp(1, 1.55, nightK) * lerp(1, 1.15, cov * day) * lerp(1, 1.1, low * day);
+    this.pipeline.imageProcessing.exposure = this.exposureBase * lerp(1, 1.8, nightK) * lerp(1, 1.15, cov * day) * lerp(1, 1.1, low * day);
     this.pipeline.imageProcessing.colorCurves!.globalSaturation = lerp(6, -12, rain) - nightK * 10;
   }
   /** Sichtweite (Weitsicht-Stufe) – Dunst dichter bei kurzer Sicht */

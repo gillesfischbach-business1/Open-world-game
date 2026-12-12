@@ -5,7 +5,7 @@
 | Kartendaten Belval (Straßen, Gebäude, Flächen) | © OpenStreetMap-Mitwirkende | ODbL 1.0 |
 | Texturen (Putz, Fassade, Ziegel, Rost, Dachziegel, Kies, Erde, Wellblech, Hausputz) | [Poly Haven](https://polyhaven.com) | CC0 |
 | Himmels-Panorama „kloofendal_48d_partly_cloudy_puresky“ | [Poly Haven](https://polyhaven.com) | CC0 |
-| Texturen Asphalt (Asphalt025A), Gehweg-Betonstein (PavingStones108), Platz-Platten (PavingStones128), Sichtbeton (Concrete034), Rasen (Grass004) | [ambientCG](https://ambientcg.com) | CC0 |
+| Texturen Asphalt (Asphalt025A), Gehweg-Betonstein (PavingStones108), Sichtbeton (Concrete034), Rasen (Grass004) | [ambientCG](https://ambientcg.com) | CC0 |
 | Farbabstimmung der Böden nach dem offiziellen Orthofoto 2025 (nur Vorlage, nicht im Spiel enthalten) | [geoportail.lu / data.public.lu](https://data.public.lu) | CC0 |
 | Himmel als vorgefilterte .env-Fassung (Handys) – aus demselben Panorama (tools/sky/make_env.js) | Poly Haven | CC0 |
 | Modelle: Bank, Strauch, Pflanzkübel | [Poly Haven](https://polyhaven.com) | CC0 |
