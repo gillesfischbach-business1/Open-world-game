@@ -128,16 +128,9 @@ export class Look {
   }
 
   // ---------------- Blëtz ----------------
-  private bletz() {
-    const get = (n: string) => this.scene.getMaterialByName(n) as PBRMaterial | StandardMaterial | null;
-    for (const n of ['fell', 'fell_hell', 'pfote']) {
-      const m = get(n); if (!(m instanceof PBRMaterial)) continue;
-      // Samtglanz wie Fell (Sheen), Fell schluckt Licht → höhere Rauheit, etwas Unterflächen-Wärme
-      m.sheen.isEnabled = true; m.sheen.color = n === 'fell' ? new Color3(1, 0.78, 0.45) : new Color3(1, 0.92, 0.75); m.sheen.intensity = 0.55; m.sheen.roughness = 0.45;
-      m.roughness = 0.85; m.environmentIntensity = 0.8;
-    }
-    const mane = get('maehne'); if (mane instanceof PBRMaterial) { mane.sheen.isEnabled = true; mane.sheen.color = new Color3(1, 0.9, 0.4); mane.sheen.intensity = 0.8; mane.roughness = 0.5; }
-  }
+  // Fell, Samtglanz und Mähne baut das Modell selbst (player/bletz_modell.ts); hier nur das Nacht-Leuchten (update)
+  private bletz() { /* nichts mehr nötig */ }
+
 
   private update() {
     const dt = this.scene.getEngine().getDeltaTime() / 1000; this.t += dt;
@@ -145,8 +138,9 @@ export class Look {
     const dk = this.env.darkness;
     for (const f of this.flood) f.strength = dk;
     // Mähne: elektrisches Glühen pulsiert (nachts etwas stärker → Leuchteffekt)
-    const mane = this.scene.getMaterialByName('maehne') as PBRMaterial | null;
-    if (mane) { const k = 0.85 + 0.25 * Math.sin(this.t * 7) * Math.sin(this.t * 2.3) + dk * 0.6; mane.emissiveColor.set(1 * k, 0.55 * k, 0.05 * k); }
+    // (Flackern/Knistern macht Blëtz selbst über emissiveIntensity; hier nur nachts heller)
+    const glow = this.scene.getMaterialByName('bletz_leuchten') as PBRMaterial | null;
+    if (glow) { const k = 1 + dk * 0.6; glow.emissiveColor.set(k, k, k); }
   }
 }
 

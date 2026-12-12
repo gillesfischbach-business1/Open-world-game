@@ -653,6 +653,46 @@ try {
   await V.ctx.close();
   });
   // ===================== Ende Team VERKEHR & FAHRZEUGE =====================
+
+  // ===== BLËTZ (Figuren): Modell geladen, Eckpunkt-/Zeichenaufruf-Budget, Skelett bewegt sich, Bildschirmfotos hinten/seitlich/vorne =====
+  await section('Bletz', async () => {
+  const frames = (pg, n) => pg.evaluate(n => new Promise(r => { let k = 0; const end = Date.now() + 60000; const f = () => (++k >= n || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
+  // Kamera um Blëtz stellen (nach der Spielkamera-Rechnung, vor dem Zeichnen); null = zurück zur Spielkamera
+  const view = (pg, v) => pg.evaluate(v => { const L = window.__letz, s = L.scene;
+    if (window.__bv) { s.onBeforeRenderObservable.remove(window.__bv); window.__bv = null; }
+    if (!v) return;
+    window.__bv = s.onBeforeRenderObservable.add(() => { const r = L.player.root, c = L.player.camera, yaw = L.player.yaw ?? 0;
+      const fx = Math.sin(yaw + v.a), fz = Math.cos(yaw + v.a);
+      c.position.set(r.position.x + fx * v.d, r.position.y + v.h, r.position.z + fz * v.d); c.setTarget(r.position.add(new r.position.constructor(0, v.t, 0))); });
+  }, v);
+  for (const dev of ['Desktop', 'Handy']) {
+    const B = dev === 'Desktop' ? await open('webgl&q=high&h=13')
+      : await open('webgl', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' });
+    await B.page.evaluate(() => document.querySelector('.intro button')?.click());
+    await frames(B.page, 5);
+    const info = await B.page.evaluate(() => { const L = window.__letz, b = L.player.bletz, s = L.scene;
+      const body = s.getMeshByName('bletz_koerper');
+      return { verts: b.stats.vertices, buildMs: Math.round(b.stats.buildMs), meshes: b.meshes.length, names: b.meshes.map(m => m.name),
+        bones: body?.skeleton?.bones.length ?? 0, infl: body?.numBoneInfluencers ?? 0, lights: s.lights.filter(l => l.name === 'birnenlicht').length, tier: L.perf.report().tier }; });
+    check(`Blëtz (${dev}): Modell geladen (Haut mit Skelett, Locken, Augen)`, info.bones >= 20 && info.infl === 4 && ['bletz_koerper', 'bletz_locken', 'bletz_augen'].every(n => info.names.includes(n)),
+      `${info.bones} Knochen, ${info.infl} Einflüsse je Eckpunkt, Teile ${info.names.join(', ')}, Bauzeit ${info.buildMs} ms`);
+    check(`Blëtz (${dev}): Eckpunkte < 25 000, Zeichenaufrufe ≤ 8`, info.verts < 25000 && info.meshes <= 8, `${info.verts} Eckpunkte, ${info.meshes} Netze`);
+    if (dev === 'Handy') check('Blëtz (Handy): kein Punktlicht', info.lights === 0, `Stufe ${info.tier}, ${info.lights} Punktlichter`);
+    // Skelett bewegt sich: beim Laufen schwingen die Beine, der Körper bleibt eine zusammenhängende Haut
+    const anim = await B.page.evaluate(() => { const b = window.__letz.player.bletz;
+      const before = b.pose(); for (let i = 0; i < 20; i++) b.animate(1 / 60, 6, true, {});
+      const after = b.pose(); return { swing: Math.max(...after.map((a, i) => Math.abs(a - before[i]))) }; });
+    check(`Blëtz (${dev}): Beine bewegen sich beim Laufen`, anim.swing > 0.1, `Schwung ${anim.swing.toFixed(2)} rad`);
+    check(`Blëtz (${dev}): keine Fehler`, B.errors.length === 0, B.errors.slice(0, 2).join(' | '));
+    const tag = dev === 'Desktop' ? 'desktop' : 'handy';
+    await frames(B.page, 3); await shot(B.page, `bletz_spiel_${tag}.png`);
+    for (const [name, v] of [['hinten', { a: Math.PI, d: 2.6, h: 1.4, t: 0.75 }], ['seite', { a: Math.PI / 2, d: 2.8, h: 1.1, t: 0.7 }], ['vorne', { a: 0.25, d: 2.4, h: 1.15, t: 0.85 }]]) {
+      await view(B.page, v); await frames(B.page, 3); await shot(B.page, `bletz_${name}_${tag}.png`);
+    }
+    await view(B.page, null); await B.ctx.close();
+  }
+  });
 } finally {
   await browser.close(); server.close();
   const failed = results.filter(r => !r.ok);

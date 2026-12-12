@@ -30,7 +30,7 @@
 
 ## Figuren und Fahrzeuge
 - Fahrzeuge: eigene Modelle aus Code (src/vehicles/carmodels.ts) – die früheren Kenney-Spielzeugautos (CC0) werden nicht mehr verwendet
-- **Blëtz** – eigenes Modell, im Code aus Grundformen gebaut (src/player/bletz.ts)
+- **Blëtz** – eigenes Modell, vollständig im Code erzeugt (src/player/bletz_modell.ts: weiche Körperform aus Distanzfeldern + Surface Nets, Skelett, Flammen-Locken; src/player/bletz.ts: Material, Augen, Bewegung) – keine Fremdgrafik, kein Download. Verfahren nach frei beschriebenen Techniken (Surface Nets; Distanzfeld-Formeln „Round Cone“/„Ellipsoid“ und weiches Minimum nach I. Quilez, als Formeln nachprogrammiert)
 - **Realistische Menschen und Bewegungen:** Microsoft Rocketbox Avatar Library (22 Figuren, Motion-Capture-Animationen) – MIT-Lizenz, © Microsoft, https://github.com/microsoft/Microsoft-Rocketbox (umgewandelt nach glTF, verkleinert)
 
 ## Studio-Werkzeuge (nur für die Entwicklung, nicht im Spiel)
