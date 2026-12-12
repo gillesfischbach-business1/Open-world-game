@@ -152,6 +152,8 @@ async function main() {
   const hud = new Hud($('hud'), backend, quality, net, perf), zap = new Zap(scene, { tier: quality, lights: P.heroLight }), sound = new Sound(), missions = new Missions(scene);
   // Ton: echte Aufnahmen, Mischpult, 3D (src/fx/audio) – Freischaltung bei erster Berührung/Taste
   const sfx = new GameAudio(scene, { rail: world.rail, areas: world.osm.areas, cafe: { inside: cafe.inside, door: { x: CAFE_DOOR.x, y: height(CAFE_DOOR.x, CAFE_DOOR.z), z: CAFE_DOOR.z } }, height }, perf.device.mobile || quality === 'low');
+  // Gewitter: Donner kommt mit Verzögerung nach dem Blitz (Schall ist langsamer als Licht)
+  env.onThunder.add(e => setTimeout(() => sfx.audio.play(e.strength > 0.8 ? 'donner_nah' : 'donner_fern', null, { vol: Math.min(1, 0.35 + e.strength) }), e.delay * 1000));
   // Punktlichter (Blitz, Blaulicht) kosten jedes Pixel, auch ausgeschaltet – auf schwächeren Geräten ganz weglassen
   if (!P.heroLight) for (const n of ['blitzlicht', 'blaulicht']) scene.getLightByName(n)?.dispose();
   const say = (l: Line, big = false) => hud.toast(l, big);
@@ -325,6 +327,8 @@ async function main() {
     hud.vitals(dt, combat.hp, combat.energy, combat.charge, combat.cost(Math.max(0, combat.charge)), ZAP.cost);
     const mv = missions.update({ stats: missions.stats, pos, inCar: !!car, heat: heat() }, height);
     hud.update(dt, { hour: env.hour, fps: engine.getFps(), pos, yaw: player.camYaw, heat: heat(), charge: combat.energy, speed: car ? car.speed : null, mission: mv, police: traffic.police.filter(c => c.kind === 'police').map(c => c.pos) });
+    // Wetter → Ton: Regenrauschen und Wind folgen der Wetterlage
+    sfx.amb.weather.rain = env.rain; sfx.amb.weather.wind = env.weather === 'storm' ? 1 : env.weather === 'rain' ? 0.6 : env.weather === 'cloudy' ? 0.3 : 0;
     // Ton: Zuhörer = Kamera, Blëtz, Fahrzeuge, Umgebung, Passanten
     sfx.frame(dt, { camera: player.camera, car, throttle: input.move.y, steer: input.move.x, cars: hide.traffic ? [] : traffic.all, heat: heat(), hour: env.hour,
       hero: { pos: player.position, speed: player.speed, vy: player.ctrl.getVelocity().y, sprint: input.sprint, driving: !!car, charge: combat.energy },
