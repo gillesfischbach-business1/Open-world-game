@@ -19,3 +19,12 @@
 - Fahrzeuge: eigene Modelle aus Code (src/vehicles/carmodels.ts) – die früheren Kenney-Spielzeugautos (CC0) werden nicht mehr verwendet
 - **Blëtz** – eigenes Modell, im Code aus Grundformen gebaut (src/player/bletz.ts)
 - **Realistische Menschen und Bewegungen:** Microsoft Rocketbox Avatar Library (22 Figuren, Motion-Capture-Animationen) – MIT-Lizenz, © Microsoft, https://github.com/microsoft/Microsoft-Rocketbox (umgewandelt nach glTF, verkleinert)
+
+## Studio-Werkzeuge (nur für die Entwicklung, nicht im Spiel)
+Der Agenten-Aufbau und die Arbeitsabläufe in `.claude/` sind teilweise aus diesen Projekten übernommen und ins Deutsche
+übertragen bzw. auf Babylon.js angepasst:
+
+| Inhalt | Quelle | Lizenz |
+|---|---|---|
+| Studio-Ebenen, Abteilungen und Abläufe (Gate-Prüfung, Fehler-Triage, Spieltest-Bericht, Leistungsprofil, Schnelltest, Asset-Abnahme, Veröffentlichung) | [Claude Code Game Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) – © 2026 Donchitos | MIT |
+| Skills systematisches Debuggen, Test zuerst, Verifikation vor Abschluss, parallele Agenten/Worktrees, Code-Review anfordern/empfangen, Branch abschließen | [superpowers](https://github.com/obra/superpowers) – © 2025 Jesse Vincent | MIT |
