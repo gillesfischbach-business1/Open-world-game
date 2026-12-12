@@ -30,6 +30,16 @@ export class Geo {
   private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0;
   at(x: number, y: number, z: number, rotY = 0) { this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(rotY); this.s = Math.sin(rotY); return this; }
   get count() { return this.pos.length / 3; }
+  /** Feine Details (Sprossen, Fensterbänke, Läden …) landen in einem zweiten Satz Puffer – der wird nur in der Nähe gezeichnet */
+  private other: Arrays & { pos: number[]; nrm: number[]; col: number[]; idx: number[]; uv: number[]; mt: number[] } = { pos: [], nrm: [], col: [], idx: [], uv: [], mt: [] };
+  private isFine = false;
+  fine(on = true) {
+    if (on === this.isFine) return this;
+    const o = this.other; this.other = { pos: this.pos, nrm: this.nrm, col: this.col, idx: this.idx, uv: this.uv, mt: this.mt };
+    this.pos = o.pos; this.nrm = o.nrm; this.col = o.col; this.idx = o.idx; this.uv = o.uv; this.mt = o.mt; this.isFine = on; return this;
+  }
+  /** Puffer der feinen Details (nach fine(false)) */
+  get detail(): Arrays { this.fine(false); return this.other; }
 
   private tp(x: number, y: number, z: number): [number, number, number] { return [this.ox + x * this.c + z * this.s, this.oy + y, this.oz - x * this.s + z * this.c]; }
   private tn(x: number, y: number, z: number): [number, number, number] { return [x * this.c + z * this.s, y, -x * this.s + z * this.c]; }
@@ -156,4 +166,44 @@ export class Geo {
     vd.applyToMesh(m, false);
     return m;
   }
+}
+
+/** Rohdaten eines Netzes (wie in Geo) */
+export interface Arrays { pos: ArrayLike<number>; nrm: ArrayLike<number>; col: ArrayLike<number>; uv: ArrayLike<number>; mt: ArrayLike<number>; idx: ArrayLike<number> }
+
+/**
+ * Zerlegt große Netze in Kacheln (nach Dreiecks-Mittelpunkt). So kann die Engine alles
+ * außerhalb des Blickfelds weglassen – auf dem Handy der größte Gewinn. Typisierte Puffer, kein Zusatzspeicher je Bild.
+ */
+export function buildTiled(name: string, scene: Scene, parts: Arrays[], tile: number): Mesh[] {
+  type T = { pos: number[]; nrm: number[]; col: number[]; uv: number[]; mt: number[]; idx: number[] };
+  const tiles = new Map<string, T>();
+  for (const a of parts) {
+    const idx = a.idx, maps = new Map<T, Map<number, number>>(); // Eckpunkt-Zuordnung je Kachel, für dieses Teilnetz
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = idx[i], i1 = idx[i + 1], i2 = idx[i + 2];
+      const cx = (a.pos[i0 * 3] + a.pos[i1 * 3] + a.pos[i2 * 3]) / 3, cz = (a.pos[i0 * 3 + 2] + a.pos[i1 * 3 + 2] + a.pos[i2 * 3 + 2]) / 3;
+      const key = Math.floor(cx / tile) + ',' + Math.floor(cz / tile);
+      let t = tiles.get(key); if (!t) { t = { pos: [], nrm: [], col: [], uv: [], mt: [], idx: [] }; tiles.set(key, t); }
+      let map = maps.get(t); if (!map) { map = new Map(); maps.set(t, map); }
+      for (const v of [i0, i1, i2]) {
+        let n = map.get(v);
+        if (n === undefined) {
+          n = t.pos.length / 3; map.set(v, n);
+          t.pos.push(a.pos[v * 3], a.pos[v * 3 + 1], a.pos[v * 3 + 2]); t.nrm.push(a.nrm[v * 3], a.nrm[v * 3 + 1], a.nrm[v * 3 + 2]);
+          t.col.push(a.col[v * 4], a.col[v * 4 + 1], a.col[v * 4 + 2], a.col[v * 4 + 3]); t.uv.push(a.uv[v * 2], a.uv[v * 2 + 1]); t.mt.push(a.mt[v * 2], a.mt[v * 2 + 1]);
+        }
+        t.idx.push(n);
+      }
+    }
+  }
+  const out: Mesh[] = [];
+  for (const [key, t] of tiles) {
+    const m = new Mesh(name + '-' + key, scene), vd = new VertexData(), nv = t.pos.length / 3;
+    vd.positions = new Float32Array(t.pos); vd.normals = new Float32Array(t.nrm); vd.colors = new Float32Array(t.col); vd.uvs = new Float32Array(t.uv); vd.uvs2 = new Float32Array(t.mt);
+    vd.indices = nv > 65535 ? new Uint32Array(t.idx) : new Uint16Array(t.idx);
+    vd.applyToMesh(m, false); m.isPickable = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true;
+    out.push(m);
+  }
+  return out;
 }

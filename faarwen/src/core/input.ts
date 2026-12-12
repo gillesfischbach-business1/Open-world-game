@@ -29,8 +29,10 @@ export class Input {
     if (this.touch) this.setupTouch();
   }
   zoom = 0;
+  /** Empfindlichkeit beim Wischen (Optionen) */
+  sens = +(localStorage.getItem('faarwen-sens') ?? 1) || 1; invertY = localStorage.getItem('faarwen-inv') === '1';
   on(f: (a: Action) => void) { this.handlers.push(f); }
-  emit(a: Action) { if (this.blocked && a !== 'menu' && a !== 'interact' && a !== 'map' && a !== 'quests') return; for (const h of this.handlers) h(a); }
+  emit(a: Action) { if (this.blocked && a !== 'menu' && a !== 'interact' && a !== 'map' && a !== 'quests' && a !== 'jump') return; for (const h of this.handlers) h(a); }
   setRemoteJoy(x: number, y: number) { this.remoteJoy.x = x; this.remoteJoy.y = y; }
 
   /** Bewegungsrichtung: x = rechts, y = vorwärts (−1…1) */
@@ -65,7 +67,7 @@ export class Input {
     // rechte Bildschirmhälfte: wischen = umsehen
     let lid = -1, lx = 0, ly = 0;
     this.canvas.addEventListener('touchstart', e => { for (const t of Array.from(e.changedTouches)) if (lid < 0) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } }, { passive: true });
-    this.canvas.addEventListener('touchmove', e => { for (const t of Array.from(e.changedTouches)) if (t.identifier === lid) { this.look.x += (t.clientX - lx) * 0.008; this.look.y += (t.clientY - ly) * 0.006; lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive: false });
+    this.canvas.addEventListener('touchmove', e => { for (const t of Array.from(e.changedTouches)) if (t.identifier === lid) { this.look.x += (t.clientX - lx) * 0.008 * this.sens; this.look.y += (t.clientY - ly) * 0.006 * this.sens * (this.invertY ? -1 : 1); lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive: false });
     const lend = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) if (t.identifier === lid) lid = -1; };
     this.canvas.addEventListener('touchend', lend); this.canvas.addEventListener('touchcancel', lend);
   }

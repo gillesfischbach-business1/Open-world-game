@@ -217,7 +217,7 @@ Effect.ShadersStore.skyVertexShader = SKY_VS;
 Effect.ShadersStore.skyFragmentShader = SKY_FS;
 
 const BASE_ATTR = ['position', 'normal', 'color', 'uv', 'uv2'];
-const COMMON_U = ['world', 'viewProjection', 'uTime', 'uSway', 'uSun', 'uSunCol', 'uSky', 'uGround', 'uFog', 'uFogDen', 'uCam', 'uNight', 'uDist', 'uHi', 'uClean', 'uShade', 'uGrade', 'uRes'];
+export const COMMON_U = ['world', 'viewProjection', 'uTime', 'uSway', 'uSun', 'uSunCol', 'uSky', 'uGround', 'uFog', 'uFogDen', 'uCam', 'uNight', 'uDist', 'uHi', 'uClean', 'uShade', 'uGrade', 'uRes'];
 
 /** Gemeinsame Werte (Licht, Nebel, Bezirke) für alle Materialien */
 export class Look {
@@ -238,6 +238,8 @@ export class Look {
     if (this.tex) m.setTexture('uTex', this.tex);
     m.backFaceCulling = true; this.mats.push(m); return m;
   }
+  /** fremdes Material (z. B. Figuren) anmelden: bekommt pro Bild dieselben Licht-/Nebel-Uniforms */
+  register(m: ShaderMaterial) { this.mats.push(m); if (this.tex && m.options.samplers.includes('uTex')) m.setTexture('uTex', this.tex); return m; }
   water() {
     const m = new ShaderMaterial('wasser', this.scene, { vertex: 'toon', fragment: 'water' }, { attributes: BASE_ATTR, uniforms: COMMON_U, needAlphaBlending: true });
     m.backFaceCulling = false; this.mats.push(m); return m;
@@ -271,22 +273,25 @@ const KEYS: Key[] = [
   { t: 0.22, top: '#2a3a80', fog: '#e88aa0', sun: '#ff9a6a', sky: '#8a7ab0', ground: '#4a3a50', shade: '#6a4a78' }, // Morgenrot
   { t: 0.30, top: '#4a8ae8', fog: '#ffd6b8', sun: '#ffe2b0', sky: '#9ab8e8', ground: '#5a5048', shade: '#7a7aa8' },
   { t: 0.45, top: '#2f7ff0', fog: '#bfe2ff', sun: '#fff6e6', sky: '#9cc6ff', ground: '#6a6250', shade: '#8e90c4' }, // Mittag
-  { t: 0.68, top: '#3a6ad8', fog: '#ffc39a', sun: '#ffd2a0', sky: '#a8b4e0', ground: '#6a5048', shade: '#9a7fa8' },
-  { t: 0.76, top: '#3a2a78', fog: '#ff7a6a', sun: '#ff7040', sky: '#c070a0', ground: '#503040', shade: '#7a4a80' }, // Abendrot (Anime-Sonnenuntergang)
+  { t: 0.68, top: '#3a6ad8', fog: '#f4cfb0', sun: '#ffd8aa', sky: '#a8b4e0', ground: '#6a5048', shade: '#9283b0' },
+  { t: 0.76, top: '#3a3080', fog: '#e8907e', sun: '#ff8a58', sky: '#b878a8', ground: '#4a3442', shade: '#6a5290' }, // Abendrot (Anime-Sonnenuntergang)
   { t: 0.84, top: '#14184a', fog: '#4a3a7a', sun: '#6070c0', sky: '#3a3a80', ground: '#1e1a34', shade: '#2e2e5a' },
   { t: 1.00, top: '#0b1030', fog: '#1d2450', sun: '#3a4a90', sky: '#2a3570', ground: '#14142a', shade: '#2a2e58' },
 ];
 const c3 = (h: string) => Color3.FromHexString(h);
+type KC = { top: Color3; fog: Color3; sun: Color3; sky: Color3; ground: Color3; shade: Color3 };
+const KC: KC[] = KEYS.map(k => ({ top: c3(k.top), fog: c3(k.fog), sun: c3(k.sun), sky: c3(k.sky), ground: c3(k.ground), shade: c3(k.shade) }));
+/** Ohne Speicher-Neuanlage pro Bild: schreibt direkt in die Farben von Look */
 export function setTimeOfDay(look: Look, t: number) {
   t = ((t % 1) + 1) % 1;
   let i = 0; while (KEYS[i + 1].t < t) i++;
-  const a = KEYS[i], b = KEYS[i + 1], f = (t - a.t) / (b.t - a.t);
-  const L = (x: string, y: string) => Color3.Lerp(c3(x), c3(y), f);
-  look.top = L(a.top, b.top); look.fog = L(a.fog, b.fog); look.sunCol = L(a.sun, b.sun); look.sky = L(a.sky, b.sky); look.ground = L(a.ground, b.ground); look.shadeCol = L(a.shade, b.shade);
+  const a = KC[i], b = KC[i + 1], f = (t - KEYS[i].t) / (KEYS[i + 1].t - KEYS[i].t);
+  Color3.LerpToRef(a.top, b.top, f, look.top); Color3.LerpToRef(a.fog, b.fog, f, look.fog); Color3.LerpToRef(a.sun, b.sun, f, look.sunCol);
+  Color3.LerpToRef(a.sky, b.sky, f, look.sky); Color3.LerpToRef(a.ground, b.ground, f, look.ground); Color3.LerpToRef(a.shade, b.shade, f, look.shadeCol);
   const ang = (t - 0.25) * Math.PI * 2, el = Math.sin(ang);
   // nachts scheint der Mond aus der Gegenrichtung
-  const dir = el > -0.05 ? new Vector3(Math.cos(ang) * 0.8, Math.max(el, 0.08), 0.45) : new Vector3(-Math.cos(ang) * 0.6, Math.max(-el, 0.25), -0.4);
-  look.sun = dir.normalize();
+  if (el > -0.05) look.sun.set(Math.cos(ang) * 0.8, Math.max(el, 0.08), 0.45); else look.sun.set(-Math.cos(ang) * 0.6, Math.max(-el, 0.25), -0.4);
+  look.sun.normalize();
   look.night = Math.max(0, Math.min(1, (0.08 - el) / 0.3));
-  if (el <= -0.05) look.sunCol = look.sunCol.scale(0.55);
+  if (el <= -0.05) look.sunCol.scaleInPlace(0.55);
 }

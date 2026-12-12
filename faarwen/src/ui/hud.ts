@@ -14,7 +14,7 @@ export interface MapMark { x: number; z: number; col: string; big?: boolean }
 export class Hud {
   root: HTMLElement; private top: HTMLElement; private tracker: HTMLElement; private toasts: HTMLElement; private wheel: HTMLElement; private act: HTMLElement;
   private dlg: HTMLElement; private panel: HTMLElement; private map: HTMLCanvasElement; private mapBase: HTMLCanvasElement; private bubbles: HTMLElement; private timer: HTMLElement;
-  private btns: HTMLElement; onAction: (a: string) => void = () => {}; onSelect: (c: ColorId) => void = () => {}; dialogOpen = false; panelOpen = false;
+  private btns: HTMLElement; private touch = false; private closedAt = 0; onJump: (down: boolean) => void = () => {}; onAction: (a: string) => void = () => {}; onSelect: (c: ColorId) => void = () => {}; dialogOpen = false; panelOpen = false;
   constructor(touch: boolean) {
     this.root = document.getElementById('hud')!;
     this.top = this.root.appendChild(el('div', 'top'));
@@ -23,13 +23,22 @@ export class Hud {
     this.toasts = this.root.appendChild(el('div', 'toasts'));
     this.bubbles = this.root.appendChild(el('div', 'bubbles'));
     this.map = this.root.appendChild(el('canvas', 'map')) as HTMLCanvasElement; this.map.width = this.map.height = 150;
-    this.map.addEventListener('click', () => this.onAction('map'));
+    // pointerdown + Sperrzeit: sonst öffnet das Schließen eines Fensters über der Karte gleich die Karte
+    this.map.addEventListener('pointerdown', e => { e.preventDefault(); if (performance.now() - this.closedAt > 350 && !this.panelOpen) this.onAction('map'); });
     this.mapBase = document.createElement('canvas'); this.mapBase.width = this.mapBase.height = 320; this.drawBase([]);
     this.wheel = this.root.appendChild(el('div', 'wheel'));
     this.act = this.root.appendChild(el('div', 'act'));
     this.btns = this.root.appendChild(el('div', 'btns' + (touch ? ' touch' : '')));
     this.btns.innerHTML = `<button data-a="interact" class="b-e">E</button><button data-a="pulse" class="b-p">PULS</button><button data-a="jump" class="b-j">⤒</button><button data-a="car" class="b-c">🚗</button><button data-a="menu" class="b-m">☰</button>`;
-    this.btns.addEventListener('pointerdown', e => { const b = (e.target as HTMLElement).closest('button'); if (b) { e.preventDefault(); this.onAction(b.dataset.a!); } });
+    this.btns.addEventListener('pointerdown', e => {
+      const b = (e.target as HTMLElement).closest('button'); if (!b) return; e.preventDefault();
+      if (b.dataset.a === 'jump') { b.setPointerCapture?.(e.pointerId); this.onJump(true); if (this.dialogOpen) this.dlgNext?.(); return; }
+      this.onAction(b.dataset.a!);
+    });
+    // Sprung-Knopf: halten = gleiten
+    const up = (e: PointerEvent) => { if ((e.target as HTMLElement).closest?.('button')?.dataset.a === 'jump') this.onJump(false); };
+    this.btns.addEventListener('pointerup', up); this.btns.addEventListener('pointercancel', up); this.btns.addEventListener('lostpointercapture', up);
+    this.touch = touch;
     this.dlg = this.root.appendChild(el('div', 'dlg hidden'));
     this.panel = this.root.appendChild(el('div', 'panel hidden'));
     this.wheel.addEventListener('pointerdown', e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.c) { e.preventDefault(); this.onSelect(b.dataset.c as ColorId); } });
@@ -46,13 +55,22 @@ export class Hud {
       return `<button data-c="${c}" class="${s.sel === c ? 'sel' : ''} ${on ? '' : 'off'}" style="--c:${COLORS[c].hex};--e:${e}%" title="${COLORS[c].name}"><b>${i + 1}</b></button>`;
     }).join('') + `<span class="wname" style="color:${COLORS[s.sel].hex}">${COLORS[s.sel].name}: ${esc(COLORS[s.sel].gift)}</span>`;
   }
-  setAction(label: string | null) { this.act.innerHTML = label ? `<kbd>E</kbd> ${esc(label)}` : ''; this.act.style.display = label ? '' : 'none'; }
+  private lastAct: string | null = '';
+  setAction(label: string | null) {
+    if (label === this.lastAct) return; this.lastAct = label;
+    // am Handy steht die Aktion direkt auf dem E-Knopf (der pulsiert), am PC als Hinweis mit Taste
+    this.act.innerHTML = label && !this.touch ? `<kbd>E</kbd> ${esc(label)}` : ''; this.act.style.display = label && !this.touch ? '' : 'none';
+    const e = this.btns.querySelector('.b-e') as HTMLElement;
+    e.innerHTML = label && this.touch ? `<small>${esc(label.length > 16 ? label.slice(0, 15) + '…' : label)}</small>` : 'E'; e.classList.toggle('can', !!label);
+  }
   setTracker(title: string | null, hint: string, dist: number | null, arrow: number | null, col: string) {
     if (!title) { this.tracker.innerHTML = ''; return; }
     this.tracker.innerHTML = `<div class="tt" style="--c:${col}">${esc(title)}</div><div class="th">${esc(hint)}${dist !== null ? ` <span class="td">${dist < 1000 ? Math.round(dist) + ' m' : ''}${arrow !== null ? ` <i style="transform:rotate(${arrow}rad)">➤</i>` : ''}</span>` : ''}</div>`;
   }
   setTimer(sec: number | null) { this.timer.textContent = sec === null ? '' : `⏱ ${Math.ceil(sec)} s`; this.timer.style.display = sec === null ? 'none' : ''; }
   toast(msg: string, col = '#ffffff', ms = 3200) {
+    // höchstens zwei Meldungen gleichzeitig – die älteste weicht
+    while (this.toasts.children.length >= 2) this.toasts.firstElementChild!.remove();
     const t = this.toasts.appendChild(el('div', 'toast', esc(msg))); t.style.setProperty('--c', col);
     setTimeout(() => t.classList.add('out'), ms); setTimeout(() => t.remove(), ms + 600);
   }
@@ -64,21 +82,31 @@ export class Hud {
   // ---------------- Gespräch ----------------
   /** zeigt Sätze nacheinander; am Ende optional Auswahl. Gibt Index der Auswahl zurück (oder -1) */
   dialog(name: string, role: string, lines: string[], options: string[] = [], col = '#ffffff'): Promise<number> {
-    this.dialogOpen = true; let i = 0;
+    this.dialogOpen = true; let i = 0, shown = 0, tick = 0;
     return new Promise(res => {
+      const textEl = () => this.dlg.querySelector('.dt') as HTMLElement | null;
       const show = () => {
-        const last = i >= lines.length - 1;
+        const last = i >= lines.length - 1; shown = 0;
         this.dlg.className = 'dlg'; this.dlg.style.setProperty('--c', col);
-        this.dlg.innerHTML = `<div class="dn">${esc(name)} <small>${esc(role)}</small></div><div class="dt">${esc(lines[i] ?? '')}</div>
+        this.dlg.innerHTML = `<div class="pf">${esc(name.trim()[0] ?? '?')}</div><div class="dn">${esc(name)} <small>${esc(role)}</small></div><div class="dt"></div>
           <div class="do">${last && options.length ? options.map((o, k) => `<button data-k="${k}">${esc(o)}</button>`).join('') : `<button data-k="next">${last ? 'Tschüss' : 'Weiter ▸'}</button>`}</div>`;
+        clearInterval(tick);
+        // Text erscheint Zeichen für Zeichen (~45/s); Tippen zeigt alles
+        tick = window.setInterval(() => { const t = textEl(), full = lines[i] ?? ''; shown = Math.min(full.length, shown + 1); if (t) t.textContent = full.slice(0, shown); if (shown >= full.length) clearInterval(tick); }, 22);
+      };
+      const advance = () => {
+        const full = lines[i] ?? '';
+        if (shown < full.length) { shown = full.length; clearInterval(tick); const t = textEl(); if (t) t.textContent = full; return; }
+        if (i < lines.length - 1) { i++; show(); } else if (!options.length) close(-1);
       };
       const onDown = (e: Event) => {
-        const b = (e.target as HTMLElement).closest('button'); if (!b) return; e.preventDefault();
-        if (b.dataset.k === 'next') { if (i < lines.length - 1) { i++; show(); return; } close(-1); return; }
-        close(+b.dataset.k!);
+        e.preventDefault();
+        const b = (e.target as HTMLElement).closest('button');
+        if (b && b.dataset.k !== 'next' && shown >= (lines[i] ?? '').length) { close(+b.dataset.k!); return; }
+        advance();   // überall im Feld tippen blättert weiter
       };
-      const close = (k: number) => { this.dlg.removeEventListener('pointerdown', onDown); this.dlgNext = null; this.dlg.className = 'dlg hidden'; this.dialogOpen = false; res(k); };
-      this.dlgNext = () => { if (i < lines.length - 1) { i++; show(); } else if (!options.length) close(-1); };
+      const close = (k: number) => { clearInterval(tick); this.dlg.removeEventListener('pointerdown', onDown); this.dlgNext = null; this.dlg.className = 'dlg hidden'; this.dialogOpen = false; res(k); };
+      this.dlgNext = advance;
       this.dlg.addEventListener('pointerdown', onDown); show();
     });
   }
@@ -131,7 +159,7 @@ export class Hud {
       } else if (tab === 'karte') {
         body = `<canvas class="bigmap" width="560" height="560"></canvas><div class="legend">${DISTRICTS.map(d => `<span style="--c:${d.id === 'weiss' ? '#ffffff' : COLORS[d.id].hex}">${esc(d.name)}</span>`).join('')}</div>`;
       } else {
-        body = `<div class="opts"><button data-set="sound">Ton an/aus</button><button data-set="tier">Grafikstufe wechseln</button><button data-set="time">Tageszeit +3 h</button><button data-set="reset">Spielstand löschen</button></div><p class="note">${esc(act.info)}</p>
+        body = `<div class="opts"><button data-set="sound">Ton an/aus</button><button data-set="tier">Grafikstufe wechseln</button><button data-set="time">Tageszeit +3 h</button><button data-set="sens">Wisch-Empfindlichkeit</button><button data-set="inv">Blick hoch/runter umkehren</button><button data-set="full">Vollbild</button><button data-set="reset">Spielstand löschen</button></div><p class="note">${esc(act.info)}</p>
           <p class="note"><b>Steuerung PC:</b> WASD laufen · Maus ziehen = umsehen · Shift = rennen · Leertaste = springen/gleiten · E = sprechen/nehmen · Q = Farbpuls · 1–6 = Farbe · F = Auto · M = Karte · J = Aufträge · Tab = Menü<br>
           <b>Handy:</b> linke Hälfte = Joystick · rechte Hälfte wischen = umsehen · Knöpfe rechts.</p>`;
       }
@@ -152,7 +180,7 @@ export class Hud {
     };
   }
   onClose: (() => void) | null = null;
-  closePanel() { this.panel.className = 'panel hidden'; this.panel.innerHTML = ''; this.panelOpen = false; this.onClose?.(); }
+  closePanel() { this.closedAt = performance.now(); this.panel.className = 'panel hidden'; this.panel.innerHTML = ''; this.panelOpen = false; this.onClose?.(); }
 
   // ---------------- Karte ----------------
   private bigMarks: MapMark[] = []; private me = { x: 0, z: 0, yaw: 0 };

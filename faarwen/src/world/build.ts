@@ -7,14 +7,14 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Geo, hex, shade, mixc, type RGBA } from '../render/geo';
+import { Geo, buildTiled, hex, shade, mixc, type RGBA } from '../render/geo';
 import { MAT } from '../render/textures';
 import { DISTRICTS, ROADS, BRIDGE, LOW_BRIDGES, WORLD, heightAt, bridgeDeck, isWater, riverX, RIVER_W, roadDist, districtAt, plateauEdge, rng, PLATEAU_H } from './layout';
 import { addBox, addCircle, occupied, reserve } from './collide';
 import { P } from '../game/pois';
 import type { Look } from '../render/toon';
 
-export interface World { meshes: Mesh[]; animate: ((t: number, dt: number) => void)[]; prism: Mesh; solarRoof: Mesh; festival: Mesh }
+export interface World { meshes: Mesh[]; detail: Mesh[]; animate: ((t: number, dt: number) => void)[]; prism: Mesh; solarRoof: Mesh; festival: Mesh }
 const pick = <T,>(r: () => number, a: T[]) => a[Math.floor(r() * a.length) % a.length];
 
 // ---------------- Farben ----------------
@@ -30,8 +30,8 @@ function grassAt(x: number, z: number): RGBA {
 }
 
 // ---------------- Gelände ----------------
-function terrain(scene: Scene, mat: ShaderMaterial, low: boolean): Mesh {
-  const N = low ? 140 : 200, S = WORLD * 2, step = S / N;
+function terrain(scene: Scene, mat: ShaderMaterial, low: boolean): Mesh[] {
+  const N = low ? 140 : 170, S = WORLD * 2, step = S / N;
   const pos: number[] = [], col: number[] = [], idx: number[] = [], uv: number[] = [], w2: number[] = [];
   const r = rng(7);
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
@@ -48,9 +48,10 @@ function terrain(scene: Scene, mat: ShaderMaterial, low: boolean): Mesh {
   }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
   const nrm: number[] = []; VertexData.ComputeNormals(pos, idx, nrm);
-  const vd = new VertexData(); vd.positions = pos; vd.indices = idx; vd.normals = nrm; vd.colors = col; vd.uvs = uv; vd.uvs2 = w2;
-  const m = new Mesh('gelaende', scene); vd.applyToMesh(m); m.material = mat; m.isPickable = false;
-  return m;
+  // in Kacheln zerlegen (Normalen vorher über das Ganze gerechnet → keine Nähte)
+  const ms = buildTiled('gelaende', scene, [{ pos, nrm, col, uv, mt: w2, idx }], 128);
+  for (const m of ms) m.material = mat;
+  return ms;
 }
 
 function water(scene: Scene, mat: ShaderMaterial): Mesh {
@@ -155,7 +156,7 @@ function lowBridges(g: Geo) {
 
 // ---------------- Ausstattung ----------------
 function lamp(g: Geo, x: number, y: number, z: number, style: string) {
-  g.at(0, 0, 0); g.m(MAT.metall);
+  g.at(0, 0, 0); g.fine().m(MAT.metall);
   if (style === 'souk') {
     g.cyl(x, y, z, 0.07, 3.2, 5, hex('#3a2a22'));
     const c = pick(Math.random, [hex('#ff5a5a', 1), hex('#ffb347', 1), hex('#5ad1ff', 1), hex('#c77dff', 1)]);
@@ -165,7 +166,7 @@ function lamp(g: Geo, x: number, y: number, z: number, style: string) {
   } else {
     g.cyl(x, y, z, 0.09, 3.6, 5, hex('#24262e')); g.cyl(x, y + 3.6, z, 0.22, 0.5, 5, hex('#ffe2a0', 1), 0.3); g.cyl(x, y + 4.1, z, 0.3, 0.25, 5, hex('#24262e'), 0.05);
   }
-  g.m(0); addCircle(x, z, 0.25);
+  g.m(0).fine(false); addCircle(x, z, 0.25);
 }
 function tree(g: Geo, x: number, z: number, kind: string, r: () => number, y = heightAt(x, z)) {
   g.at(0, 0, 0);
@@ -181,14 +182,15 @@ function tree(g: Geo, x: number, z: number, kind: string, r: () => number, y = h
     g.m(MAT.holz).cyl(x, y, z, 0.15, 1, 5, hex('#6a4a32')); g.m(MAT.laub).smooth(x, y + 3, z, 3).cyl(x, y + 0.8, z, 0.9 * s, 6.5 * s, 9, hex('#2f7a48'), 0.05); g.flat();
   } else if (kind === 'bloom') {
     g.m(MAT.holz).cyl(x, y, z, 0.18, 2.2 * s, 6, hex('#6a4a32'), 0.12); g.m(MAT.laub);
-    g.sphere(x, y + 2.8 * s, z, 1.8 * s, pick(r, [hex('#ffb3c8'), hex('#ffd1e0'), hex('#f7a6d8'), hex('#fff0a8')]), 10, 7, 0.85);
+    g.sphere(x, y + 2.8 * s, z, 1.8 * s, pick(r, [hex('#ffb3c8'), hex('#ffd1e0'), hex('#f7a6d8'), hex('#fff0a8')]), 8, 6, 0.85);
   } else {
     const trunk = kind === 'birch' ? hex('#e8e4dc') : hex('#6a4a32');
     g.m(MAT.holz).cyl(x, y, z, 0.22, 2.6 * s, 6, trunk, 0.15); g.m(MAT.laub);
     const green = pick(r, [hex('#58b85a'), hex('#4caa52'), hex('#6cc460'), hex('#3f9c55')]);
-    g.sphere(x, y + 3.4 * s, z, 2.1 * s, green, 10, 7, 0.9);
-    g.sphere(x + 0.9 * s, y + 4.3 * s, z + 0.3, 1.3 * s, shade(green, 1.08), 8, 6);
-    g.sphere(x - 0.8 * s, y + 3.9 * s, z - 0.6 * s, 1.2 * s, shade(green, 0.95), 8, 6);
+    g.sphere(x, y + 3.4 * s, z, 2.1 * s, green, 8, 6, 0.9);
+    // Nebenkronen nur in der Nähe (aus der Ferne reicht die Hauptkrone)
+    g.fine(); g.sphere(x + 0.9 * s, y + 4.3 * s, z + 0.3, 1.3 * s, shade(green, 1.08), 7, 5);
+    g.sphere(x - 0.8 * s, y + 3.9 * s, z - 0.6 * s, 1.2 * s, shade(green, 0.95), 7, 5); g.fine(false);
   }
   g.m(0); addCircle(x, z, 0.45);
 }
@@ -222,7 +224,7 @@ function windowsFace(g: Geo, w: number, floors: number, fh: number, z: number, r
     if (kind === 'band') {
       g.m(MAT.metall).quad([-w / 2 + 0.5, yb - 0.15, z + 0.01], [w / 2 - 0.5, yb - 0.15, z + 0.01], [w / 2 - 0.5, yb + fh * 0.5 + 0.15, z + 0.01], [-w / 2 + 0.5, yb + fh * 0.5 + 0.15, z + 0.01], hex('#e4e7ec'));
       g.m(0).quad([-w / 2 + 0.6, yb, z + 0.03], [w / 2 - 0.6, yb, z + 0.03], [w / 2 - 0.6, yb + fh * 0.5, z + 0.03], [-w / 2 + 0.6, yb + fh * 0.5, z + 0.03], r() < 0.5 ? hex('#ffe0a8', 0.75) : hex('#5d88b0', 0.05));
-      for (let x = -w / 2 + 2.2; x < w / 2 - 1; x += 2.2) g.quad([x - 0.05, yb, z + 0.04], [x + 0.05, yb, z + 0.04], [x + 0.05, yb + fh * 0.5, z + 0.04], [x - 0.05, yb + fh * 0.5, z + 0.04], hex('#c9ced6'));
+      g.fine(); for (let x = -w / 2 + 2.2; x < w / 2 - 1; x += 2.2) g.quad([x - 0.05, yb, z + 0.04], [x + 0.05, yb, z + 0.04], [x + 0.05, yb + fh * 0.5, z + 0.04], [x - 0.05, yb + fh * 0.5, z + 0.04], hex('#c9ced6')); g.fine(false);
       continue;
     }
     for (let i = 0; i < n; i++) {
@@ -230,14 +232,14 @@ function windowsFace(g: Geo, w: number, floors: number, fh: number, z: number, r
       if (kind === 'arch') {
         g.m(MAT.sandstein).arch(x, yb - 0.12, z + 0.01, ww + 0.22, hh + 0.42, hex('#d9c3a0'));
         g.m(0).arch(x, yb, z + 0.03, ww - 0.1, hh + 0.12, lit());
-        g.m(MAT.holz).box(x, yb - 0.12, z + 0.08, ww + 0.1, 0.08, 0.16, hex('#8a6a4a'));
+        g.fine().m(MAT.holz).box(x, yb - 0.12, z + 0.08, ww + 0.1, 0.08, 0.16, hex('#8a6a4a')); g.fine(false);
         continue;
       }
       // Umrahmung + Glas + Laibungs-Schatten oben + Sprossen
       g.m(MAT.sandstein).quad([x - ww / 2 - 0.14, yb - 0.14, z + 0.01], [x + ww / 2 + 0.14, yb - 0.14, z + 0.01], [x + ww / 2 + 0.14, yb + hh + 0.18, z + 0.01], [x - ww / 2 - 0.14, yb + hh + 0.18, z + 0.01], hex('#f3eee4'));
       const gl = lit();
       g.m(0).quad([x - ww / 2, yb, z + 0.03], [x + ww / 2, yb, z + 0.03], [x + ww / 2, yb + hh, z + 0.03], [x - ww / 2, yb + hh, z + 0.03], gl);
-      g.quad([x - ww / 2, yb + hh - 0.16, z + 0.035], [x + ww / 2, yb + hh - 0.16, z + 0.035], [x + ww / 2, yb + hh, z + 0.035], [x - ww / 2, yb + hh, z + 0.035], [gl[0] * 0.55, gl[1] * 0.55, gl[2] * 0.6, (gl[3] ?? 0) * 0.5]);
+      g.fine().quad([x - ww / 2, yb + hh - 0.16, z + 0.035], [x + ww / 2, yb + hh - 0.16, z + 0.035], [x + ww / 2, yb + hh, z + 0.035], [x - ww / 2, yb + hh, z + 0.035], [gl[0] * 0.55, gl[1] * 0.55, gl[2] * 0.6, (gl[3] ?? 0) * 0.5]);
       const mu = hex('#ece6da');
       g.quad([x - 0.035, yb, z + 0.04], [x + 0.035, yb, z + 0.04], [x + 0.035, yb + hh, z + 0.04], [x - 0.035, yb + hh, z + 0.04], mu);
       g.quad([x - ww / 2, yb + hh * 0.62 - 0.035, z + 0.04], [x + ww / 2, yb + hh * 0.62 - 0.035, z + 0.04], [x + ww / 2, yb + hh * 0.62 + 0.035, z + 0.04], [x - ww / 2, yb + hh * 0.62 + 0.035, z + 0.04], mu);
@@ -246,7 +248,7 @@ function windowsFace(g: Geo, w: number, floors: number, fh: number, z: number, r
         g.m(MAT.holz);
         for (const sx of [-1, 1]) { const x0 = x + sx * (ww / 2 + 0.16), x1 = x0 + sx * ww * 0.5; g.quad(sx > 0 ? [x0, yb - 0.05, z + 0.05] : [x1, yb - 0.05, z + 0.05], sx > 0 ? [x1, yb - 0.05, z + 0.05] : [x0, yb - 0.05, z + 0.05], sx > 0 ? [x1, yb + hh + 0.05, z + 0.05] : [x0, yb + hh + 0.05, z + 0.05], sx > 0 ? [x0, yb + hh + 0.05, z + 0.05] : [x1, yb + hh + 0.05, z + 0.05], shut); }
       }
-      g.m(0);
+      g.m(0).fine(false);
     }
   }
   g.m(0);
@@ -271,7 +273,7 @@ function door(g: Geo, z: number, col: RGBA, w = 1.3, h = 2.4, canopy = false) {
   g.m(MAT.sandstein).box(0, -0.25, z + 0.35, w + 0.9, 0.3, 0.7, hex('#cfc4b0'));
   g.box(0, 0, z + 0.02, w + 0.36, h + 0.22, 0.08, hex('#efe8da'));
   g.m(MAT.holz).box(0, 0, z + 0.07, w, h, 0.06, col);
-  g.m(MAT.metall).box(w * 0.32, h * 0.45, z + 0.12, 0.08, 0.08, 0.06, hex('#d8b25a'));
+  g.fine().m(MAT.metall).box(w * 0.32, h * 0.45, z + 0.12, 0.08, 0.08, 0.06, hex('#d8b25a')); g.fine(false);
   if (canopy) g.m(MAT.schiefer).quad([-w / 2 - 0.5, h + 0.25, z + 0.9], [w / 2 + 0.5, h + 0.25, z + 0.9], [w / 2 + 0.5, h + 0.55, z], [-w / 2 - 0.5, h + 0.55, z], hex('#46505f'));
   g.m(0);
 }
@@ -287,7 +289,7 @@ function awning(g: Geo, x: number, y: number, z: number, w: number, depth: numbe
   g.m(0);
 }
 function chimney(g: Geo, x: number, y: number, z: number, h: number) {
-  g.m(MAT.ziegel).box(x, y, z, 0.8, h, 0.8, hex('#b06a4e')); g.m(MAT.sandstein).box(x, y + h, z, 1.0, 0.18, 1.0, hex('#d8cbb4')); g.m(0);
+  g.fine().m(MAT.ziegel).box(x, y, z, 0.8, h, 0.8, hex('#b06a4e')); g.m(MAT.sandstein).box(x, y + h, z, 1.0, 0.18, 1.0, hex('#d8cbb4')); g.m(0).fine(false);
 }
 
 function building(g: Geo, style: Style, x: number, y: number, z: number, rot: number, sx: number, sz: number, r: () => number): number {
@@ -418,7 +420,17 @@ function hubPlaza(g: Geo) {
   g.at(x, y, z); g.m(MAT.sandstein);
   g.cyl(0, 0, 0, 9, 0.7, 24, hex('#e9e2d4'), 9); g.m(0); g.cyl(0, 0.05, 0, 8.2, 0.7, 24, hex('#7fc8e8', 0.3), 8.2);
   g.m(MAT.sandstein).cyl(0, 0, 0, 1.6, 5.5, 12, hex('#efe8da'), 1.1); g.cyl(0, 5.5, 0, 2.6, 0.5, 12, hex('#e2d6bf'), 2.2); g.m(MAT.metall);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; g.cyl(Math.cos(a) * 14, 0, Math.sin(a) * 14, 0.25, 3.5, 6, hex('#2a2c34')); g.sphere(Math.cos(a) * 14, 3.8, Math.sin(a) * 14, 0.4, hex('#fff1c4', 1), 6, 4); addCircle(x + Math.cos(a) * 14, z + Math.sin(a) * 14, 0.3); }
+  // Kandelaber: Sockel, schlanker Mast, zwei Arme mit Laternen
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, lx = Math.cos(a) * 14, lz = Math.sin(a) * 14, iron = hex('#23252d'), ca = Math.cos(a + Math.PI / 2), sa = Math.sin(a + Math.PI / 2);
+    g.cyl(lx, 0, lz, 0.26, 0.7, 8, iron, 0.2); g.cyl(lx, 0.7, lz, 0.08, 3.4, 6, iron, 0.06); g.sphere(lx, 4.15, lz, 0.12, iron, 6, 4);
+    g.box(lx, 3.7, lz, Math.abs(ca) * 1.5 + 0.06, 0.06, Math.abs(sa) * 1.5 + 0.06, iron);
+    for (const sd of [-0.72, 0.72]) {
+      const hx = lx + ca * sd, hz = lz + sa * sd;
+      g.cyl(hx, 3.3, hz, 0.06, 0.12, 6, iron); g.cyl(hx, 3.42, hz, 0.17, 0.42, 6, hex('#ffe6a8', 1), 0.2); g.cyl(hx, 3.84, hz, 0.24, 0.1, 6, iron, 0.04);
+    }
+    addCircle(x + lx, z + lz, 0.3);
+  }
   g.m(MAT.holz);
   // Bänke
   for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.25; g.at(x + Math.cos(a) * 18, y, z + Math.sin(a) * 18, -a + Math.PI / 2); g.box(0, 0.45, 0, 2.4, 0.12, 0.6, hex('#9a6a42')); g.box(0, 0.6, -0.3, 2.4, 0.6, 0.1, hex('#9a6a42')); g.box(-1, 0, 0, 0.15, 0.45, 0.5, hex('#3a3a3a')); g.box(1, 0, 0, 0.15, 0.45, 0.5, hex('#3a3a3a')); }
@@ -500,7 +512,7 @@ function windmills(scene: Scene, g: Geo, mat: ShaderMaterial, anim: ((t: number,
     addCircle(x, z, 1.2);
   }
 }
-function ferris(scene: Scene, g: Geo, mat: ShaderMaterial, anim: ((t: number, dt: number) => void)[]) {
+function ferris(scene: Scene, g: Geo, mat: ShaderMaterial, gMat: ShaderMaterial, anim: ((t: number, dt: number) => void)[]) {
   const { x, z } = P.wheel, y = heightAt(x, z), R = 16;
   g.at(x, y, z, 0.4); for (const s of [-1, 1]) { g.box(s * 0, 0, 2.2, 0.6, R + 2, 0.6, hex('#e8e8f0')); g.box(0, 0, -2.2, 0.6, R + 2, 0.6, hex('#e8e8f0')); }
   g.box(-5, 0, 0, 0.5, R * 0.9, 0.5, hex('#e8e8f0')); g.box(5, 0, 0, 0.5, R * 0.9, 0.5, hex('#e8e8f0')); g.box(0, 0, 0, 14, 0.6, 8, hex('#c94a6a'));
@@ -508,10 +520,22 @@ function ferris(scene: Scene, g: Geo, mat: ShaderMaterial, anim: ((t: number, dt
   const wg = new Geo(), cols = ['#ff4d5e', '#ff9a3c', '#ffd93b', '#4fd67a', '#3fa4ff', '#b06bff'];
   for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, b = (i + 1) / 24 * Math.PI * 2; for (const zz of [-1.6, 1.6]) wg.box(Math.cos(a) * R, Math.sin(a) * R - 0.2, zz, 0.4, 0.4, 0.4, hex('#f0f0f6', 0.6)); wg.at(0, 0, 0); for (const zz of [-1.6, 1.6]) wg.quad([Math.cos(a) * R, Math.sin(a) * R, zz], [Math.cos(b) * R, Math.sin(b) * R, zz], [Math.cos(b) * (R - 0.4), Math.sin(b) * (R - 0.4), zz], [Math.cos(a) * (R - 0.4), Math.sin(a) * (R - 0.4), zz], hex('#f0f0f6', 0.5)); }
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; wg.at(0, 0, 0, 0); wg.box(Math.cos(a) * R / 2, Math.sin(a) * R / 2 - 0.1, 0, Math.abs(Math.cos(a)) * R + 0.2, Math.abs(Math.sin(a)) * R + 0.2, 0.2, hex('#ddddee')); }
-  const gondolas: Mesh[] = [];
   const wheel = wg.build('riesenrad', scene); wheel.material = mat; wheel.position.set(x, y + R + 2, z); wheel.rotation.y = 0.4;
-  for (let i = 0; i < 12; i++) { const gg = new Geo(); gg.box(0, -2.2, 0, 1.8, 1.6, 1.6, hex(cols[i % 6], 0.4)); gg.dome(0, -0.6, 0, 1, hex(cols[i % 6]), 8, 3); const gm = gg.build('gondel', scene); gm.material = mat; gm.parent = wheel; gondolas.push(gm); }
-  anim.push((t) => { wheel.rotation.z = t * 0.08; gondolas.forEach((gm, i) => { const a = i / 12 * Math.PI * 2 + t * 0.08; gm.position.set(Math.cos(a - t * 0.08) * R, Math.sin(a - t * 0.08) * R, 0); gm.rotation.z = -t * 0.08; }); });
+  // 12 Gondeln als ein Netz mit Instanzen (ein Zeichenaufruf statt zwölf)
+  const gg = new Geo(); gg.box(0, -2.2, 0, 1.8, 1.6, 1.6, [1, 1, 1, 1]); gg.dome(0, -0.6, 0, 1, [1, 1, 1, 1], 8, 3);
+  const gm = gg.build('gondeln', scene); gm.material = gMat; gm.isPickable = false; gm.alwaysSelectAsActiveMesh = true;
+  const gb = new Float32Array(12 * 16), gc = new Float32Array(12 * 4), ca = Math.cos(0.4), sa = Math.sin(0.4);
+  for (let i = 0; i < 12; i++) { const h = hex(cols[i % 6]); gc.set([h[0], h[1], h[2], 0.4], i * 4); }
+  gm.thinInstanceSetBuffer('matrix', gb, 16, false); gm.thinInstanceSetBuffer('iColor', gc, 4, true);
+  anim.push((t) => {
+    wheel.rotation.z = t * 0.08;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + t * 0.08, lx = Math.cos(a) * R, o = i * 16;
+      gb.fill(0, o, o + 16); gb[o] = ca; gb[o + 2] = -sa; gb[o + 5] = 1; gb[o + 8] = sa; gb[o + 10] = ca; gb[o + 15] = 1;
+      gb[o + 12] = x + lx * ca; gb[o + 13] = y + R + 2 + Math.sin(a) * R; gb[o + 14] = z - lx * sa;
+    }
+    gm.thinInstanceBufferUpdated('matrix');
+  });
 }
 function mill(scene: Scene, g: Geo, mat: ShaderMaterial, anim: ((t: number, dt: number) => void)[]) {
   const { x, z } = P.mill, y = heightAt(x, z) + 0.5;
@@ -560,7 +584,7 @@ function shopSign(g: Geo, x: number, z: number, col: string) {
 
 export function buildWorld(scene: Scene, look: Look, tierLow: boolean): World {
   const matStatic = look.toon('welt'), anim: ((t: number, dt: number) => void)[] = [];
-  const meshes: Mesh[] = [terrain(scene, look.toon('gelaende', false, ['TERRAIN']), tierLow), water(scene, look.water())];
+  const meshes: Mesh[] = [...terrain(scene, look.toon('gelaende', false, ['TERRAIN']), tierLow), water(scene, look.water())];
   const r = rng(1234);
   const geos = new Map<string, Geo>(); DISTRICTS.forEach(d => geos.set(d.id, new Geo()));
   const G = (x: number, z: number) => geos.get(districtAt(x, z).id)!;
@@ -569,7 +593,7 @@ export function buildWorld(scene: Scene, look: Look, tierLow: boolean): World {
   for (const [, p] of Object.entries(P)) reserve(p.x, p.z, ('r' in p ? p.r : 5) as number);
   const roadG = new Geo(); roads(roadG); lowBridges(roadG); bigBridge(roadG); cliffs(roadG);
   hubPlaza(G(P.hub.x, P.hub.z)); palace(G(P.palace.x, P.palace.z)); bazaar(G(P.bazaar.x, P.bazaar.z)); furnace(G(P.furnace.x, P.furnace.z)); gardenCenter(G(P.gardenCenter.x, P.gardenCenter.z));
-  windmills(scene, G(-290, 200), matStatic, anim); ferris(scene, G(P.wheel.x, P.wheel.z), matStatic, anim); mill(scene, G(P.mill.x, P.mill.z), matStatic, anim);
+  windmills(scene, G(-290, 200), matStatic, anim); ferris(scene, G(P.wheel.x, P.wheel.z), matStatic, look.toon('gondeln', true), anim); mill(scene, G(P.mill.x, P.mill.z), matStatic, anim);
   cafeTables(G(P.cafeTable.x, P.cafeTable.z), P.cafeTable.x, P.cafeTable.z, r); cafeTables(G(P.campusCafe.x, P.campusCafe.z), P.campusCafe.x + 4, P.campusCafe.z + 4, r);
   for (const [k, c] of [['boutique', '#ff6fb5'], ['atelier', '#b06bff'], ['imbiss', '#ff9a3c'], ['schirm', '#3fa4ff'], ['baeckerei', '#f5c542'], ['campusCafe', '#ffd93b'], ['solar', '#1f3d75'], ['saatgut', '#4fd67a']] as const) shopSign(G(P[k].x, P[k].z), P[k].x, P[k].z - 2.2, c);
 
@@ -639,8 +663,11 @@ export function buildWorld(scene: Scene, look: Look, tierLow: boolean): World {
   }
   gg.at(0, 0, 0);
 
-  for (const [id, g] of geos) { if (!g.count) continue; const m = g.build('bezirk-' + id, scene); m.material = matStatic; m.isPickable = false; m.freezeWorldMatrix(); meshes.push(m); }
-  const rm = roadG.build('strassen', scene); rm.material = matStatic; rm.isPickable = false; rm.freezeWorldMatrix(); meshes.push(rm);
+  // Alles Statische in 80-m-Kacheln: nur was im Blickfeld liegt, wird gezeichnet
+  const all = [...geos.values(), roadG];
+  for (const m of buildTiled('welt', scene, all.map(g => g.fine(false)).filter(g => g.count), 96)) { m.material = matStatic; meshes.push(m); }
+  const detail = buildTiled('detail', scene, all.map(g => g.detail).filter(a => a.idx.length), 80);
+  for (const m of detail) m.material = matStatic;
   console.log(`[Welt] ${count} Gebäude, ${meshes.length} Netze`);
 
   // Solardach für die Familie Haddad (erscheint nach der Mission)
@@ -657,6 +684,6 @@ export function buildWorld(scene: Scene, look: Look, tierLow: boolean): World {
   const fg = new Geo(), cols = ['#ff4d5e', '#ff9a3c', '#ffd93b', '#4fd67a', '#3fa4ff', '#b06bff'];
   for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; fg.sphere(P.hub.x + Math.cos(a) * 24, heightAt(P.hub.x, P.hub.z) + 6 + Math.sin(i * 1.7) * 0.6, P.hub.z + Math.sin(a) * 24, 0.35, hex(cols[i % 6], 1), 5, 3); }
   const festival = fg.build('fest', scene); festival.material = matStatic; festival.setEnabled(false);
-  return { meshes, animate: anim, prism: prismMesh(scene, matStatic), solarRoof, festival };
+  return { meshes, detail, animate: anim, prism: prismMesh(scene, matStatic), solarRoof, festival };
 }
 export { PLATEAU_H };

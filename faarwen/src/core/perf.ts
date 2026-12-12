@@ -9,14 +9,14 @@ export type Tier = 'low' | 'mid' | 's20' | 'high' | 'ultra';
  * msaa: Kantenglättung direkt auf der Leinwand (auf Handy-Grafikchips fast kostenlos) · tex: Texturgröße je Material
  * fps: Bildraten-Obergrenze (120-Hz-Handys: 60 reicht, schont Akku und Wärme) · target: Ziel für die Auflösungsregelung
  */
-export interface Preset { maxMP: number; minScale: number; bloom: boolean; fxaa: boolean; outline: boolean; people: number; traffic: number; view: number; fog: number; clouds: boolean; msaa: number; tex: number; aniso: number; fps: number; target: number; grass: boolean }
+export interface Preset { maxMP: number; minScale: number; bloom: boolean; fxaa: boolean; outline: boolean; people: number; traffic: number; view: number; fog: number; clouds: boolean; msaa: number; tex: number; aniso: number; fps: number; target: number; grass: boolean; detail: number }
 export const PRESETS: Record<Tier, Preset> = {
-  low: { maxMP: 0.42, minScale: 0.6, bloom: false, fxaa: false, outline: false, people: 10, traffic: 5, view: 180, fog: 0.0042, clouds: false, msaa: 1, tex: 256, aniso: 2, fps: 60, target: 30, grass: false },
-  mid: { maxMP: 0.7, minScale: 0.8, bloom: false, fxaa: false, outline: true, people: 18, traffic: 8, view: 260, fog: 0.0032, clouds: true, msaa: 4, tex: 256, aniso: 4, fps: 60, target: 40, grass: false },
+  low: { maxMP: 0.42, minScale: 0.6, bloom: false, fxaa: false, outline: false, people: 10, traffic: 5, view: 180, fog: 0.0042, clouds: false, msaa: 1, tex: 256, aniso: 2, fps: 60, target: 30, grass: false, detail: 70 },
+  mid: { maxMP: 0.7, minScale: 0.8, bloom: false, fxaa: false, outline: true, people: 18, traffic: 8, view: 260, fog: 0.0032, clouds: true, msaa: 4, tex: 256, aniso: 4, fps: 60, target: 40, grass: false, detail: 100 },
   // Samsung Galaxy S20 FE (Mali-G77 / Adreno 650) und vergleichbare Handys: 0,85 MP, MSAA statt Nachbearbeitung, feste 60 fps
-  s20: { maxMP: 0.85, minScale: 1.0, bloom: false, fxaa: false, outline: true, people: 24, traffic: 10, view: 300, fog: 0.0028, clouds: true, msaa: 4, tex: 256, aniso: 4, fps: 60, target: 55, grass: true },
-  high: { maxMP: 2.2, minScale: 0.8, bloom: true, fxaa: false, outline: true, people: 34, traffic: 14, view: 420, fog: 0.0021, clouds: true, msaa: 4, tex: 512, aniso: 8, fps: 0, target: 50, grass: true },
-  ultra: { maxMP: 3.7, minScale: 1.0, bloom: true, fxaa: false, outline: true, people: 46, traffic: 18, view: 600, fog: 0.0016, clouds: true, msaa: 4, tex: 512, aniso: 8, fps: 0, target: 50, grass: true },
+  s20: { maxMP: 0.85, minScale: 1.0, bloom: false, fxaa: false, outline: true, people: 24, traffic: 10, view: 300, fog: 0.0028, clouds: true, msaa: 4, tex: 256, aniso: 4, fps: 60, target: 55, grass: true, detail: 120 },
+  high: { maxMP: 2.2, minScale: 0.8, bloom: true, fxaa: false, outline: true, people: 34, traffic: 14, view: 420, fog: 0.0021, clouds: true, msaa: 4, tex: 512, aniso: 8, fps: 0, target: 50, grass: true, detail: 200 },
+  ultra: { maxMP: 3.7, minScale: 1.0, bloom: true, fxaa: false, outline: true, people: 46, traffic: 18, view: 600, fog: 0.0016, clouds: true, msaa: 4, tex: 512, aniso: 8, fps: 0, target: 50, grass: true, detail: 320 },
 };
 export const TIER_ORDER: Tier[] = ['low', 'mid', 's20', 'high'];
 
