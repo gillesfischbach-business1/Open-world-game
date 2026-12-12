@@ -11,6 +11,7 @@ export class Hud {
   private clock: HTMLElement; private dbg: HTMLElement; private stars: HTMLElement; private charge: HTMLElement; private mission: HTMLElement;
   private prompt: HTMLElement; private toasts: HTMLElement; private speedo: HTMLElement; private map: HTMLCanvasElement; private mctx: CanvasRenderingContext2D;
   private talk: HTMLElement; private acc = 0; private mapAcc = 0;
+  /** Antworten des offenen Gesprächs (für die Zifferntasten 1–5) */ private talkKeys: string[] = []; private talkPick: ((k: string) => void) | null = null;
   constructor(root: HTMLElement, private backend: string, private quality: string, private net: Network, private perf?: PerfManager) {
     const top = document.createElement('div'); top.className = 'top';
     top.innerHTML = '<div class="col"><div class="pill" id="uhr">10:30</div><div class="stars" id="stars"></div><div class="charge"><i id="charge"></i></div></div><canvas class="map" width="150" height="150"></canvas>';
@@ -22,6 +23,13 @@ export class Hud {
     this.clock.style.pointerEvents = 'auto';
     let taps: number[] = [];
     this.clock.addEventListener('pointerdown', () => { const n = performance.now(); taps = taps.filter(x => n - x < 700).concat(n); if (taps.length >= 3) { taps = []; this.dbg.classList.toggle('on'); } });
+    // Gespräch am PC: Antworten mit den Zifferntasten 1–5 (oben oder Ziffernblock)
+    addEventListener('keydown', e => {
+      if (!this.talking || !this.talkPick) return;
+      const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (!m) return;
+      const k = this.talkKeys[Number(m[1]) - 1]; if (!k) return;
+      e.preventDefault(); this.talkPick(k);
+    });
   }
   toast(l: Line, big = false) {
     const t = document.createElement('div'); t.className = 'toast' + (big ? ' big' : ''); t.innerHTML = `<b>${esc(l[0])}</b><i>${esc(l[1])}</i>`;
@@ -34,11 +42,15 @@ export class Hud {
   openTalk(head: string, l: Line, choices: Array<[string, Line]>, pick: (k: string) => void) {
     this.talk.innerHTML = `<div class="who">${esc(head)}</div><div class="say"><b>${esc(l[0])}</b><i>${esc(l[1])}</i></div><div class="ch"></div><button class="x" aria-label="Zou">✕</button>`;
     const ch = this.talk.querySelector('.ch')!;
-    for (const [k, c] of choices) { const b = document.createElement('button'); b.innerHTML = `${esc(c[0])}<i>${esc(c[1])}</i>`; b.addEventListener('pointerdown', e => { e.stopPropagation(); pick(k); }); ch.append(b); }
+    const nr = !document.body.classList.contains('touch'); // Tastennummer nur am PC zeigen
+    choices.forEach(([k, c], i) => { const b = document.createElement('button'); b.innerHTML = `${nr ? `<span class="nr" style="color:var(--accent);margin-right:6px">${i + 1}</span>` : ''}${esc(c[0])}<i>${esc(c[1])}</i>`; b.addEventListener('pointerdown', e => { e.stopPropagation(); pick(k); }); ch.append(b); });
+    this.talkKeys = choices.map(c => c[0]); this.talkPick = pick;
+    // gesperrter Mauszeiger (Kamera) wäre unsichtbar: freigeben, damit man die Antworten anklicken kann
+    if (document.pointerLockElement) document.exitPointerLock();
     this.talk.querySelector('.x')!.addEventListener('pointerdown', e => { e.stopPropagation(); pick('bye'); });
     this.talk.classList.add('on');
   }
-  closeTalk() { this.talk.classList.remove('on'); }
+  closeTalk() { this.talk.classList.remove('on'); this.talkPick = null; this.talkKeys = []; }
 
   update(dt: number, s: { hour: number; fps: number; pos: Vector3; yaw: number; heat: number; charge: number; speed: number | null; mission: MissionView | null; police: Vector3[] }) {
     this.acc += dt; this.mapAcc += dt;

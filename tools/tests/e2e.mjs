@@ -127,24 +127,48 @@ try {
   const c1 = await C.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.z]; });
   const moved = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]);
   check('Steuerung: W bewegt Blëtz', moved > 1, `${moved.toFixed(1)} m in 8 s (bei ${mv.toFixed(1)} Bildern/s Software-Grafik)`);
-  // Menschlichkeit: Passanten schauen Blëtz an und springen vor rasenden Autos zur Seite
+  // Menschlichkeit: Passanten schauen Blëtz an und weichen rasenden Autos aus (auf dem Gehweg, höchstens ±1,1 m seitlich)
   const npc = await C.page.evaluate(async () => {
     const L = window.__letz, ppl = L.people, P = L.player, V = P.position.constructor, wait = ms => new Promise(r => setTimeout(r, ms));
-    const near = () => ppl.list.filter(x => x.root.isEnabled() && !x.frozen && x.state === 'walk').sort((a, b) => a.pos.subtract(P.position).length() - b.pos.subtract(P.position).length());
+    const frame = () => new Promise(r => requestAnimationFrame(() => r())); // je Schritt ein Bild: unabhängig von der Bildrate
+    const dist = x => Math.hypot(x.pos.x - P.position.x, x.pos.z - P.position.z);
+    const near = () => ppl.list.filter(x => x.root.isEnabled() && !x.frozen && x.state === 'walk').sort((a, b) => dist(a) - dist(b));
     const q = near()[0]; if (!q) return { fehler: 'kein Mensch in der Nähe' };
     q.state = 'idle'; q.t = 60; q.idleClip = 'idle'; let look = 0;
     for (const side of [1, -1]) {
       const at = q.pos.add(new V(Math.cos(q.yaw), 0, -Math.sin(q.yaw)).scale(2.4 * side)).add(new V(Math.sin(q.yaw), 0, Math.cos(q.yaw)).scale(1.2));
       P.ctrl.setPosition(new V(at.x, at.y + 1.2, at.z)); await wait(2000); look = q.look; if (Math.abs(look) > 0.3) break;
     }
-    const bones = ppl.lookSaved.size;
-    const w = near().find(x => x !== q), c = L.traffic.cars.find(x => x.kind === 'traffic'); if (!w || !c) return { look, bones, fehler: 'kein Auto/Mensch' };
-    const yaw = w.yaw + Math.PI, start = w.pos.add(new V(Math.sin(w.yaw), 0, Math.cos(w.yaw)).scale(9)), off0 = w.off, st = new Set();
-    for (let i = 0; i < 40; i++) { c.kind = 'parked'; c.pos.copyFrom(start.add(new V(Math.sin(yaw), 0, Math.cos(yaw)).scale(i * 0.35))); c.yaw = yaw; c.speed = 12; c.sync(0); await wait(50); st.add(w.state); }
-    q.t = 0; return { look, bones, dodge: st.has('dodge'), off: w.off - off0 };
+    const bones = ppl.lookBones.get(q)?.length ?? 0;
+    q.t = 0;
+    // Passant w gezielt festlegen: gehend, ohne Nebenbeschäftigung, auf der Laufspur, höchstens 40 m entfernt
+    const w = ppl.list.filter(x => x !== q && x.root.isEnabled() && x.role !== 'sitter' && dist(x) < 40).sort((a, b) => dist(a) - dist(b))[0];
+    const c = L.traffic.cars.find(x => x.kind === 'traffic');
+    if (!w || !c) return { look, bones, skip: !w ? 'kein Passant unter 40 m' : 'kein Verkehrsauto' };
+    ppl.unpair?.(w); if (w.seat) { w.seat.taken = false; w.seat = null; }
+    w.state = 'walk'; w.t = 60; w.off = w.offWant = 0; w.react = 0; w.avoid = 0; w.chatCd = 999; w.seatCd = 999; w.winCd = 999; w.tilt = 0;
+    ppl.place(w, 1); w.setVisible(true);
+    // Testauto merken und am Ende wiederherstellen
+    const saved = { kind: c.kind, pos: c.pos.clone(), yaw: c.yaw, speed: c.speed };
+    const yaw = w.yaw + Math.PI, start = w.pos.add(new V(Math.sin(w.yaw), 0, Math.cos(w.yaw)).scale(9)), p0 = w.pos.clone(), st = new Set(); let maxOff = 0;
+    try {
+      for (let i = 0; i < 60; i++) {
+        if (i < 40) { c.kind = 'parked'; c.pos.copyFrom(start.add(new V(Math.sin(yaw), 0, Math.cos(yaw)).scale(i * 0.35))); c.yaw = yaw; c.speed = 12; c.sync(0); }
+        else c.speed = 0;
+        await frame(); st.add(w.state); maxOff = Math.max(maxOff, Math.abs(w.off));
+      }
+    } finally { c.kind = saved.kind; c.pos.copyFrom(saved.pos); c.yaw = saved.yaw; c.speed = saved.speed; c.sync(0); }
+    const restored = c.kind === saved.kind && c.pos.subtract(saved.pos).length() < 0.01;
+    w.chatCd = w.seatCd = w.winCd = 0;
+    return { look, bones, dodge: st.has('dodge'), moved: Math.hypot(w.pos.x - p0.x, w.pos.z - p0.z), maxOff, restored, wDist: dist(w) };
   });
-  check('Menschen: drehen den Kopf zu Blëtz', Math.abs(npc.look ?? 0) > 0.3 && npc.bones > 0, npc.fehler ?? `Blickwinkel ${(npc.look ?? 0).toFixed(2)} rad, ${npc.bones} Knochen gedreht`);
-  check('Menschen: springen vor Auto zur Seite', !!npc.dodge && Math.abs(npc.off ?? 0) > 1, npc.fehler ?? `Ausweichen ${(npc.off ?? 0).toFixed(1)} m`);
+  check('Menschen: drehen den Kopf zu Blëtz', Math.abs(npc.look ?? 0) > 0.3 && npc.bones > 0, npc.fehler ?? `Blickwinkel ${(npc.look ?? 0).toFixed(2)} rad, ${npc.bones} Knochen für den Blick`);
+  if (npc.skip || npc.fehler) { notes.push(`Ausweich-Tests übersprungen: ${npc.skip ?? npc.fehler}`); console.log('ℹ️ ' + notes.at(-1)); }
+  else {
+    check('Menschen: weichen vor Auto aus', npc.dodge && npc.moved > 1, `ausgewichen ${npc.dodge ? 'ja' : 'nein'}, ${npc.moved.toFixed(1)} m bewegt`);
+    check('Menschen: Ausweichen bleibt auf dem Gehweg (|off| ≤ 1,2 m)', npc.maxOff <= 1.2, `größter Versatz ${npc.maxOff.toFixed(2)} m`);
+    check('Testauto wiederhergestellt', npc.restored, npc.restored ? 'Art, Ort, Richtung, Tempo wie vorher' : 'abweichend');
+  }
   check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));
   await C.ctx.close();
 

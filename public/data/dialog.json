@@ -794,6 +794,18 @@
    "r:kid"
   ],
   [
+   "car",
+   "Hei ass Zone 30, net Nürburgring!",
+   "Hier ist Tempo 30, nicht der Nürburgring!",
+   "p:grummeleg"
+  ],
+  [
+   "car",
+   "Oh nee, elo hunn ech mäi Kaffi verschott!",
+   "Oh nein, jetzt habe ich meinen Kaffee verschüttet!",
+   "r:commuter"
+  ],
+  [
    "film",
    "Dat muss ech filmen!",
    "Das muss ich filmen!",
@@ -807,8 +819,8 @@
   ],
   [
    "film",
-   "Huet een dat op Video?",
-   "Hat das jemand auf Video?",
+   "Huet een dat gefilmt?",
+   "Hat das jemand gefilmt?",
    ""
   ],
   [
@@ -821,6 +833,18 @@
    "film",
    "Dat schécken ech menger Schwëster.",
    "Das schicke ich meiner Schwester.",
+   "p:gespreicheg"
+  ],
+  [
+   "film",
+   "Wien huet nach Batterie? Mäin Handy ass eidel!",
+   "Wer hat noch Akku? Mein Handy ist leer!",
+   "r:student"
+  ],
+  [
+   "film",
+   "Dat gesäit een herno bestëmmt am Fernseh!",
+   "Das sieht man nachher bestimmt im Fernsehen!",
    "p:gespreicheg"
   ],
   [
@@ -837,9 +861,45 @@
   ],
   [
    "police",
-   "Sou vill Police zu Belval? Dat ass nei.",
-   "So viel Polizei in Belval? Das ist neu.",
+   "Sou vill Police zu Belval? Dat ass mer nei.",
+   "So viel Polizei in Belval? Das ist mir neu.",
    "p:grummeleg,p:dreemeg"
+  ],
+  [
+   "police",
+   "Bestëmmt erëm een, deen um Trottoir geparkt huet.",
+   "Bestimmt wieder einer, der auf dem Gehweg geparkt hat.",
+   "p:grummeleg"
+  ],
+  [
+   "police",
+   "Ech hu näischt gesinn, Här Agent!",
+   "Ich habe nichts gesehen, Herr Wachtmeister!",
+   "p:schei"
+  ],
+  [
+   "call",
+   "Allo, Police? Hei ass e Léiw, dee Leit mat Blëtz ëmschéisst!",
+   "Hallo, Polizei? Hier ist ein Löwe, der Leute mit Blitzen umschießt!",
+   ""
+  ],
+  [
+   "call",
+   "Ech hunn et genee gesinn: e klenge Léiw mat engem Blëtz!",
+   "Ich habe es genau gesehen: ein kleiner Löwe mit einem Blitz!",
+   ""
+  ],
+  [
+   "call",
+   "Hallo, 113? Kommt séier op Belval, hei ass eppes geschitt!",
+   "Hallo, 113? Kommen Sie schnell nach Belval, hier ist etwas passiert!",
+   ""
+  ],
+  [
+   "call",
+   "Jo, Här Agent, ech bleiwen hei a waarden op Iech.",
+   "Ja, Herr Wachtmeister, ich bleibe hier und warte auf Sie.",
+   "p:schei,p:sonneg"
   ],
   [
    "kidsee",
@@ -866,6 +926,18 @@
    ""
   ],
   [
+   "kidsee",
+   "Ass dee wierklech aus Blëtz gemaach?",
+   "Ist der wirklich aus Blitz gemacht?",
+   "r:kid"
+  ],
+  [
+   "kidsee",
+   "Mama, däerf ech de Léiw streechelen?",
+   "Mama, darf ich den Löwen streicheln?",
+   "r:kid"
+  ],
+  [
    "pardon",
    "Pardon!",
    "Entschuldigung!",
@@ -873,8 +945,8 @@
   ],
   [
    "pardon",
-   "Ups, entschëllegt.",
-   "Ups, Entschuldigung.",
+   "Oups, entschëllegt!",
+   "Hoppla, Entschuldigung!",
    ""
   ],
   [
@@ -888,6 +960,18 @@
    "Du stees mer am Wee, Léiw.",
    "Du stehst mir im Weg, Löwe.",
    "p:grummeleg"
+  ],
+  [
+   "pardon",
+   "Pardon, ech hunn op mäin Handy gekuckt.",
+   "Entschuldigung, ich habe auf mein Handy geschaut.",
+   "r:student"
+  ],
+  [
+   "pardon",
+   "Excusez, ech muss nach den Zuch op d'Stad kréien!",
+   "Entschuldigung, ich muss noch den Zug in die Stadt erwischen!",
+   "r:commuter"
   ],
   [
    "join",
@@ -912,6 +996,18 @@
    "Schwätzt dir iwwer mech?",
    "Redet ihr über mich?",
    "p:schei,p:grummeleg"
+  ],
+  [
+   "join",
+   "Ah, dir sidd och hei! Wéi ass et?",
+   "Ah, ihr seid auch hier! Wie geht's?",
+   ""
+  ],
+  [
+   "join",
+   "Moien, ech stéieren Iech dach net?",
+   "Hallo, ich störe Sie doch nicht?",
+   "r:senior"
   ]
  ],
  "intro": {
