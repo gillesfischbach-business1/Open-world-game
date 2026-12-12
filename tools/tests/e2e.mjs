@@ -504,6 +504,148 @@ try {
   check('Optik low: keine Fehler', Lo.errors.length === 0, Lo.errors.slice(0, 2).join(' | '));
   await Lo.ctx.close();
   });
+  // ===================== Team VERKEHR & FAHRZEUGE (Verkehrsregeln, Busse, Parkhäuser, Fahrphysik) =====================
+  // Alles ohne Wanduhr: Verkehr über traffic.simulate (feste Schritte, ohne Bild), Physik über feste 1/60-s-Schritte,
+  // Laufen und Bildschirmfotos über eine feste Zahl gezeichneter Bilder.
+  await section('Verkehr', async () => {
+  const V = await open('webgl&q=high&h=13');
+  await V.page.evaluate(() => document.querySelector('.intro button')?.click());
+  const frames = n => V.page.evaluate(n => new Promise(r => { let k = 0; const end = Date.now() + 120000; const f = () => (++k >= n || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
+  await frames(10);
+  // Rot: Auto 55 m vor einem Ampelknoten, eigene Gruppe auf Rot → hält vor der Haltelinie; bei Grün fährt es weiter
+  const red = await V.page.evaluate(() => {
+    const L = window.__letz, T = L.traffic, N = L.net, S = L.signals; let pick = null;
+    for (const p of N.paths) { if (!p.drive || p.foot || p.nd || p.garage || p.len < 70) continue;
+      for (const e of [1, 0]) { const nd = p.node[e], dir = e === 1 ? 1 : -1; if (!nd || !nd.signal || nd.ends.length < 3) continue; const end = nd.ends.find(x => x.p === p && x.e === e);
+        if (!end || end.group < 0 || (p.oneway && dir === -1)) continue; pick = { p, dir, end, nd }; break; } if (pick) break; }
+    if (!pick) return { fehler: 'kein Ampelknoten' };
+    const c = T.cars.find(x => x.kind === 'traffic' && !x.bus && !x.dormant && !x.body);
+    for (const o of T.cars) if (o !== c && o.path === pick.p) o.lost = true; // freie Bahn
+    c.path = pick.p; c.dir = pick.dir; c.s = pick.dir === 1 ? pick.p.len - 55 : 55; T.reset(c); c.lane = 0; c.off = N.laneOffset(c.path, c.dir, 0); c.speed = 11; T.place(c); T.plan(c);
+    const g = pick.end.group; S.t = g === 0 ? 15.5 : 0.5; S.update(0); // Rot mit ≥ 15 s Rest
+    T.simulate(12, c.pos.clone(), 0.05);
+    const st = S.state(g), rem = T.remaining(c), v = c.speed, before = c.path === pick.p && !c.man;
+    S.t = g === 0 ? 31.9 : 15.9; T.simulate(20, c.pos.clone(), 0.05); // Grün
+    return { st, rem, v, before, weiter: c.path !== pick.p || !!c.man, at: [pick.nd.x, pick.nd.y, pick.nd.z] };
+  });
+  check('Verkehr: hält bei Rot vor der Haltelinie', !red.fehler && red.st === 'r' && red.before && red.v < 0.3 && red.rem > -0.5 && red.rem < 12, red.fehler ?? `Ampel ${red.st}, ${red.v.toFixed(2)} m/s, ${red.rem.toFixed(1)} m vor dem Knoten`);
+  check('Verkehr: fährt bei Grün weiter', !red.fehler && red.weiter, red.fehler ?? (red.weiter ? 'über den Knoten' : 'steht noch'));
+  // Langzeitlauf: 10 Spielminuten ohne Bild; danach Rechtsverkehr auf Zweirichtungsstraßen geometrisch prüfen
+  const run = await V.page.evaluate(() => {
+    const L = window.__letz, T = L.traffic, N = L.net, sim = T.simulate(600, L.player.position.clone(), 0.1);
+    let bad = 0, n = 0; for (const c of T.cars) { if (c.kind !== 'traffic' || c.dormant || c.man || c.body || c.path.oneway || c.lcT > 0 || c.path.nd) continue;
+      const q = N.sample(c.path, c.s, c.dir, 0, { x: 0, y: 0, z: 0, dx: 0, dz: 0 }), side = (c.pos.x - q.x) * (-q.dz) + (c.pos.z - q.z) * q.dx; n++; if (side < 0.3) bad++; }
+    return { sim, bad, n };
+  });
+  check('Verkehr: rechte Fahrbahnseite', run.n >= 5 && run.bad === 0 && run.sim.laneErr === 0, `${run.bad} von ${run.n} Autos links der Mitte, im Lauf ${(run.sim.laneErr * 100).toFixed(1)} %`);
+  check('Verkehr: keine Verklemmung in 10 Spielminuten', run.sim.stuck === 0 && run.sim.jamRa === 0 && run.sim.maxWait < 90, `längstes Warten ${run.sim.maxWait.toFixed(0)} s, ${run.sim.stuck} Autos > 90 s, Kreisverkehr-Stau ${run.sim.jamRa}, Ø ${run.sim.meanSpeed.toFixed(1)} m/s ${run.sim.stuckList.slice(0, 2).join(' | ')}`);
+  // Bus: auf echter Linie 70 m vor der Haltestelle (nächste zum Spieler) → hält, Türen auf, Haltestellenname
+  const busAt = await V.page.evaluate(() => {
+    const L = window.__letz, T = L.traffic, P = L.player.position; if (!T.buses.length) return null;
+    // Haltestelle nahe beim Spieler, an der sich der Bus auf eine Fahrbahn setzen lässt
+    // nur Haltestellen, vor denen die Linie auf 80 m einer befahrbaren Straße folgt (nicht durch den Busbahnhof)
+    const N = L.net, onRoad = (l, u) => { const i = l.cum.findIndex(v => v >= u); if (i < 0) return false; const q = N.nearestDrive(l.pts[2 * i], NaN, l.pts[2 * i + 1], 7); return !!q && !q.p.nd && !q.p.garage; };
+    const all = []; for (let i = 0; i < T.lines.length; i++) for (const s of T.lines[i].stops) if (s.u > 150 && s.u < T.lines[i].len - 100 && [-80, -60, -40, -20, 0].every(du => onRoad(T.lines[i], s.u + du))) all.push({ li: i, u: s.u, x: s.x, z: s.z, d: Math.hypot(s.x - P.x, s.z - P.z) });
+    all.sort((a, b) => a.d - b.d); const b = T.buses[0], best = all.slice(0, 25).filter(s => T.placeBus(b, s.li, s.u - 70)).slice(0, 8);
+    if (best.length) L.player.ctrl.setPosition(new P.constructor(best[0].x + 12, L.player.position.y + 30, best[0].z + 12)); // Spieler in die Nähe (sonst setzt der Verkehr den Bus woanders ein)
+    return best;
+  });
+  await frames(8);
+  const bus = await V.page.evaluate(best => {
+    const L = window.__letz, T = L.traffic, b = T.buses[0]; if (!b || !best?.length) return { fehler: 'kein Bus / keine Haltestelle' };
+    // nacheinander an bis zu 8 nahe Haltestellen setzen (manche Linien führen durch Busbahnhöfe ohne passende Fahrbahn)
+    let t = 0, tries = 0, li = -1; for (const s of best) { tries++; li = s.li; T.placeBus(b, s.li, s.u - 70); for (t = 0; t < 90 && !(b.bus.dwell > 0); t += 0.1) T.simulate(0.1, b.pos.clone(), 0.1); if (b.bus.dwell > 0) break; }
+    const atStop = b.bus.atStop; for (let k = 0; k < 10; k++) T.simulate(0.1, b.pos.clone(), 0.1);
+    const f = b.fwd, V3 = b.pos.constructor, at = new V3(b.pos.x - f.z * 9 + f.x * 4, b.pos.y + 1.5, b.pos.z + f.x * 9 + f.z * 4); // rechts neben dem Bus
+    L.player.ctrl.setPosition(at); L.player.camYaw = Math.atan2(b.pos.x - at.x, b.pos.z - at.z) + Math.PI; L.player.camPitch = 0.15;
+    return { line: T.lines[li].ref, t, tries, atStop, doors: b.bus.doors };
+  }, busAt);
+  check('Bus: hält an der Haltestelle (Türen auf)', !bus.fehler && !!bus.atStop && bus.doors > 0.5, bus.fehler ?? `Linie ${bus.line}, „${bus.atStop}“ nach ${bus.t.toFixed(0)} s (Versuch ${bus.tries}), Türen ${bus.doors.toFixed(2)}`);
+  if (!bus.fehler) {
+    await frames(20);
+    const dn = await V.page.evaluate(() => { const T = window.__letz.traffic, d = T.doorNodes.get(T.buses[0]); return d ? Math.max(...d.map(t => Math.abs(t.n.position.z - t.z))) : -1; });
+    check('Bus: Türflügel sichtbar geöffnet', dn > 0.3, `Flügel ${dn.toFixed(2)} m verschoben`);
+    await shot(V.page, 'verkehr_bus_haltestelle.png');
+  }
+  // Parkhäuser: KI-Auto fährt die Rampe hinauf auf Ebene ≥ 1
+  const ramp = await V.page.evaluate(() => {
+    const L = window.__letz, T = L.traffic, N = L.net;
+    return L.garages.map(G => {
+      const hel = G.paths.filter(p => p.y[p.y.length - 1] - p.y[0] > 2).sort((a, b) => a.y[0] - b.y[0])[0]; if (!hel) return { g: G.name, lv: -1 };
+      const c = T.cars.find(x => x.kind === 'traffic' && !x.bus && !x.dormant && !x.body && !x.man);
+      c.path = hel; c.dir = 1; c.s = 0.5; T.reset(c); c.lane = 0; c.off = N.laneOffset(hel, 1, 0); c.speed = 3; T.place(c); T.plan(c);
+      let lv = G.levelAt(c.pos.y + 0.3); for (let t = 0; t < 60 && !c.lost; t += 0.1) { T.simulate(0.1, c.pos.clone(), 0.1); lv = Math.max(lv, G.levelAt(c.pos.y + 0.3)); }
+      return { g: G.name, lv, levels: G.levels };
+    });
+  });
+  check('Parkhaus: Auto fährt die Rampe hoch (Ebene ≥ 1)', ramp.length >= 2 && ramp.every(r => r.lv >= 1), ramp.map(r => `${r.g}: Ebene ${r.lv} von ${r.levels}`).join(', '));
+  // Fahrphysik: Beschleunigen, Bremsen, Handbremse, Aufprall, Überschlag (feste Schritte, unabhängig von der Bildrate)
+  const ph = await V.page.evaluate(() => {
+    const L = window.__letz, T = L.traffic, N = L.net, smp = () => ({ x: 0, y: 0, z: 0, dx: 0, dz: 0 }), dt = 1 / 60;
+    const road = N.paths.filter(p => p.drive && !p.foot && !p.nd && !p.garage && p.len > 160).find(p => { const a = N.sample(p, 5, 1, 0, smp()), b = N.sample(p, 150, 1, 0, smp()); return Math.abs(Math.atan2(a.dx, a.dz) - Math.atan2(b.dx, b.dz)) < 0.05 && Math.abs(a.y - b.y) < 3; });
+    if (!road) return { fehler: 'keine gerade Straße' };
+    const wide = N.paths.filter(p => p.drive && !p.foot && !p.nd && !p.garage && p.len > 120 && p.hw >= 6.5).find(p => { const a = N.sample(p, 5, 1, 0, smp()), b = N.sample(p, 100, 1, 0, smp()); return Math.abs(Math.atan2(a.dx, a.dz) - Math.atan2(b.dx, b.dz)) < 0.05 && Math.abs(a.y - b.y) < 2; }) ?? road;
+    const put = (m, p = road, off = N.laneOffset(p, 1, 0)) => { const c = T.make(m); c.kind = 'player'; c.path = p; c.dir = 1; c.s = 8; c.off = off; c.speed = 0; T.place(c); T.ensureBody(c); return c; };
+    const r = {};
+    for (const m of ['kleinwagen', 'gross-suv', 'truck']) {
+      const c = put(m), p0 = c.pos.clone(); let t = 0;
+      for (; t < 4; t += dt) T.driveFree(c, { throttle: 1, steer: 0 }, dt, 60);
+      const v4 = c.speed, p1 = c.pos.clone(); let tb = 0; for (; tb < 10 && c.speed > 0.3; tb += dt) T.driveFree(c, { throttle: -1, steer: 0 }, dt, 60);
+      const bd = c.pos.subtract(p1).length();
+      c.root.dispose();
+      // Handbremse: neu am linken Rand einer breiten Straße, auf 36 km/h, dann voll rechts einlenken (ebene Fahrbahn, kein Bordstein)
+      const h = put(m, wide, -(wide.hw - 1.6)); for (t = 0; t < 8 && h.speed < 10; t += dt) T.driveFree(h, { throttle: 1, steer: 0 }, dt, 60);
+      const c2 = h;
+      let slip = 0, up = 1; for (t = 0; t < 0.9; t += dt) { T.driveFree(c2, { throttle: 0.3, steer: 1, handbrake: true }, dt, 60); const v = c2.body.v, f = c2.fwd, sp = Math.hypot(v.x, v.z); if (sp > 2) slip = Math.max(slip, Math.acos(Math.min(1, Math.abs(v.x * f.x + v.z * f.z) / sp))); up = Math.min(up, c2.body.upright); }
+      r[m] = { v4, dec: v4 * v4 / (2 * Math.max(bd, 0.1)), slip, up, d0: p1.subtract(p0).length() }; c2.root.dispose();
+    }
+    const c = put('kompakt'), o = T.cars.find(x => x.kind === 'traffic' && !x.bus && !x.dormant && !x.body);
+    o.path = road; o.dir = 1; o.s = 40; T.reset(o); o.off = c.off; o.speed = 0; o.stalled = 30; T.place(o); T.plan(o);
+    const o0 = o.pos.clone(); for (let t = 0; t < 8 && !o.body; t += dt) T.driveFree(c, { throttle: 1, steer: 0 }, dt, 60);
+    for (let t = 0; t < 2; t += dt) { T.driveFree(c, { throttle: 0, steer: 0 }, dt, 60); if (o.body) T.restBody(o, dt); }
+    r.crash = { hit: !!o.body, moved: o.pos.subtract(o0).length() }; c.root.dispose();
+    T.impulse(o, new o.pos.constructor(o.mass * 7, o.mass * 7, 0), o.pos.add(new o.pos.constructor(0, 0.9, 0)));
+    let minUp = 1; for (let t = 0; t < 5; t += dt) { T.restBody(o, dt); minUp = Math.min(minUp, o.body?.upright ?? 1); }
+    r.roll = minUp; o.lost = true;
+    return r;
+  });
+  if (ph.fehler) check('Fahrphysik: Teststrecke', false, ph.fehler);
+  else {
+    const k = ph.kleinwagen, s = ph['gross-suv'], l = ph.truck, f1 = x => x.toFixed(1);
+    check('Fahrphysik: beschleunigt (Kleinwagen 4 s Vollgas)', k.v4 > 8 && k.v4 < 25, `${f1(k.v4 * 3.6)} km/h`);
+    check('Fahrphysik: Gewicht spürbar (Lkw langsamer als Kleinwagen)', l.v4 < k.v4 * 0.85, `Lkw ${f1(l.v4 * 3.6)} km/h, Kleinwagen ${f1(k.v4 * 3.6)} km/h`);
+    check('Fahrphysik: Bremsen 5–11 m/s²', [k, s, l].every(x => x.dec > 5 && x.dec < 11), [k, s, l].map(x => f1(x.dec)).join(' / ') + ' m/s²');
+    check('Fahrphysik: Handbremse bringt das Heck', k.slip > 0.3, `Schwimmwinkel bis ${f1(k.slip * 57.3)}°`);
+    check('Fahrphysik: kein Überschlag beim Handbremsen-Wenden', [k, s, l].every(x => x.up > 0.5), [k, s, l].map(x => x.up.toFixed(2)).join(' / '));
+    check('Fahrphysik: Aufprall schiebt das andere Auto', ph.crash.hit && ph.crash.moved > 1, `${f1(ph.crash.moved)} m verschoben`);
+    check('Fahrphysik: Überschlag nach starkem Stoß möglich', ph.roll < 0.3, `Aufrichtung min. ${ph.roll.toFixed(2)}`);
+  }
+  // Parkhaus begehbar: Blëtz läuft durch einen Fußgänger-Zugang auf Ebene 0 hinein
+  const gi = await V.page.evaluate(() => {
+    const L = window.__letz, G = L.garages[0], r = G.ring, gp = G.gaps.filter(q => (q[3] === 0 || q[3] === -1) && q[2] < 1.5)[0]; if (!gp) return { fehler: 'kein Zugang' };
+    let bi = 0, bd = 1e9; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], dx = r[j] - ax, dz = r[j + 1] - az, L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((gp[0] - ax) * dx + (gp[1] - az) * dz) / L2)), d = Math.hypot(ax + dx * t - gp[0], az + dz * t - gp[1]); if (d < bd) { bd = d; bi = i; } }
+    const j = (bi + 2) % r.length, ex = r[j] - r[bi], ez = r[j + 1] - r[bi + 1], el = Math.hypot(ex, ez); let nx = -ez / el, nz = ex / el;
+    if (G.inside(gp[0] + nx * 3, gp[1] + nz * 3)) { nx = -nx; nz = -nz; } // n zeigt nach außen
+    const P = L.player, V3 = P.position.constructor; P.ctrl.setPosition(new V3(gp[0] + nx * 5, G.base + 1.5, gp[1] + nz * 5)); P.camYaw = Math.atan2(-nx, -nz) + Math.PI; P.camPitch = 0.2;
+    return { gp, nx, nz };
+  });
+  if (gi.fehler) check('Parkhaus: begehbar', false, gi.fehler);
+  else {
+    await frames(15); await V.page.keyboard.down('KeyW'); await frames(150); await V.page.keyboard.up('KeyW'); await frames(5);
+    const ins = await V.page.evaluate(() => { const L = window.__letz, G = L.garages[0], p = L.player.position; return { inside: G.inside(p.x, p.z), lv: G.levelAt(p.y - 0.5) }; });
+    check('Parkhaus: Blëtz läuft hinein (Ebene 0)', ins.inside && ins.lv === 0, `${ins.inside ? 'drinnen' : 'draußen'}, Ebene ${ins.lv}`);
+    await shot(V.page, 'verkehr_parkhaus_innen.png');
+  }
+  // Bildschirmfotos: Parkhaus von außen, Kreuzung mit Verkehr
+  await V.page.evaluate(() => { const L = window.__letz, G = L.garages[0], P = L.player, V3 = P.position.constructor, t = G.towers[0];
+    const x = t.cx + 55, z = t.cz + 35; P.ctrl.setPosition(new V3(x, G.base + 2, z)); P.camYaw = Math.atan2(t.cx - x, t.cz - z) + Math.PI; P.camPitch = 0.1; });
+  await frames(40); await shot(V.page, 'verkehr_parkhaus_aussen.png');
+  if (!red.fehler) { await V.page.evaluate(at => { const P = window.__letz.player, V3 = P.position.constructor; P.ctrl.setPosition(new V3(at[0] + 20, at[1] + 2, at[2] + 20)); P.camYaw = Math.atan2(-20, -20) + Math.PI; P.camPitch = 0.35; }, red.at);
+    await frames(60); await shot(V.page, 'verkehr_kreuzung.png'); }
+  check('Verkehr: keine Fehler', V.errors.length === 0, V.errors.slice(0, 2).join(' | '));
+  await V.ctx.close();
+  });
+  // ===================== Ende Team VERKEHR & FAHRZEUGE =====================
 } finally {
   await browser.close(); server.close();
   const failed = results.filter(r => !r.ok);
