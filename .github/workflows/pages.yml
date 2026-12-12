@@ -19,8 +19,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            faarwen/package-lock.json
       - run: npm ci
       - run: npm run build
+      # Zweites Spiel „Faarwen“ bauen und unter /faarwen/ mitveröffentlichen
+      - name: Faarwen bauen
+        run: |
+          cd faarwen
+          npm ci
+          npm run build
+          cp -r dist ../dist/faarwen
       # Fertiges Spiel in den Zweig "spiel" legen – öffentlich spielbar über
       # https://raw.githack.com/<besitzer>/<repo>/spiel/index.html (keine Einstellung nötig)
       - name: Spiel-Zweig aktualisieren
