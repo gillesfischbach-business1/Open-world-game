@@ -68,13 +68,21 @@ def render(size):
 
 
 def lift(im):
-    """Schlagschatten im Luftbild aufhellen (das Spiel wirft eigene Schatten): dunkle Pixel bis 2,3-fach heller,
-    weicher Übergang; insgesamt leicht angehoben (Gamma 0,92)."""
+    """Schlagschatten aus dem Luftbild nehmen (das Spiel wirft eigene Schatten).
+    Schattenmaske: dunkel und blaustichig (Schatten wird nur vom blauen Himmel beleuchtet). Dort je Farbkanal um das
+    Verhältnis hell/Schatten anheben (höchstens 3-fach, Blau weniger → kein Lila), Rest-Farbstich zur Grau-Mitte ziehen.
+    Nur dunkle Pixel werden angehoben – keine hellen Säume an Kanten. Danach leicht angehoben (Gamma 0,92)."""
     from PIL import ImageFilter
-    a = np.asarray(im, np.float32); L = a.mean(2)
-    f = 1 + 1.3 * np.clip((105 - L) / 70, 0, 1)
-    f = np.asarray(Image.fromarray((f * 100).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2)), np.float32) / 100
-    a = 255 * (np.clip(a * f[:, :, None], 0, 255) / 255) ** 0.92
+    a = np.asarray(im, np.float32); L = a.mean(2); br = a[:, :, 2] / (a.sum(2) + 1)
+    sm = np.clip((110 - L) / 45, 0, 1) * np.clip((br - 0.33) / 0.04, 0, 1)
+    sm = np.asarray(Image.fromarray((sm * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255
+    sm *= np.clip((125 - L) / 35, 0, 1)
+    lit = (sm < 0.05) & (L > 70) & (L < 200); sh = sm > 0.8
+    gr = a[lit].mean(0) / np.maximum(a[sh].mean(0), 1); g = gr * min(1, 3.0 / gr.max())
+    print('Schatten:', round(float(sh.mean()) * 100, 1), '% · Gewinn je Kanal', np.round(g, 2))
+    a = a * (1 + sm[:, :, None] * (g - 1))
+    a = a + sm[:, :, None] * 0.3 * (a.mean(2, keepdims=True) - a)
+    a = 255 * (np.clip(a, 0, 255) / 255) ** 0.92
     return Image.fromarray(a.astype(np.uint8))
 
 
