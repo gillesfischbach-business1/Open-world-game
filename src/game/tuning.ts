@@ -42,5 +42,6 @@ export const HEALTH = {
 
 export const COPS = {
   /** ab Fahndungsstufe steigen Polizisten aus */ minHeat: 3, max: 4, exitDist: 35, run: 4.4,
+  /** Streifenwagen steht (Straße endet, Spieler abseits): dann auch weiter weg aussteigen und hinlaufen */ exitDistStopped: 90, stoppedSpeed: 2.5,
   taserRange: 7, taserWind: 0.55, taserCool: 2.6, netRange: 10, netCool: 6, netTime: 1.6, hp: 1,
 } as const;
