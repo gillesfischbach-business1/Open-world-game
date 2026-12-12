@@ -73,7 +73,7 @@ export class Places {
   /** Ort an einer Stelle (kleinste passende Fläche zuerst – Reihenfolge in PLACES) */
   at(x: number, z: number): Place | null { return PLACES.find(p => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) ?? null; }
   private tick(dt: number) {
-    this.acc += dt; if (this.hideAt && performance.now() > this.hideAt) { this.hideAt = 0; this.el.classList.remove('on'); } // echte Sekunden: ein langes Ruckel-Bild blendet nicht sofort aus
+    this.acc += dt; if (this.hideAt && performance.now() > this.hideAt) { this.hideAt = 0; this.el.classList.remove('on'); document.body.classList.remove('ort-an'); } // echte Sekunden: ein langes Ruckel-Bild blendet nicht sofort aus
     if (this.acc < 0.3) return; this.acc = 0;
     const p = this.pos(), q = this.at(p.x, p.z);
     // Austritt erst, wenn man 12 m aus der Fläche heraus ist (kein Flackern am Rand)
@@ -87,7 +87,8 @@ export class Places {
     const e = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
     this.el.innerHTML = `<div class="schild">${e(q.sign[0])}${q.sign[1] !== q.sign[0] ? `<small>${e(q.sign[1])}</small>` : ''}</div>` +
       `<div class="txt"><b>${e(q.here[0])}</b><i>${e(q.here[1])}</i><div class="f">${e(f[0])}<i>${e(f[1])}</i></div></div>`;
-    this.el.classList.add('on'); this.hideAt = performance.now() + 7000; this.lastText = this.el.textContent ?? '';
+    this.el.classList.add('on'); document.body.classList.add('ort-an'); // Missionsfeld tritt zurück, sonst überdeckt das Schild es (Handy)
+    this.hideAt = performance.now() + 7000; this.lastText = this.el.textContent ?? '';
   }
   /** gerade sichtbarer Text */
   get banner() { return this.el.classList.contains('on') ? this.el.textContent ?? '' : ''; }

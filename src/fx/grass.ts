@@ -29,6 +29,8 @@ export class Grass {
     for (const f of w.W) poly(f);
     const img = g.getImageData(0, 0, this.mw, this.mh).data; this.mask = new Uint8Array(this.mw * this.mh);
     for (let i = 0; i < this.mask.length; i++) this.mask[i] = img[i * 4] > 128 ? 1 : 0;
+    // Luftbild 2025 als zweite Maske: Gras nur, wo der Boden wirklich grün ist (Gehwege, Plätze, Schotter ohne OSM-Fläche bleiben frei)
+    if (!new URLSearchParams(location.search).has('noortho')) this.orthoMask(w);
 
     // ---- Halm-Textur ----
     const S = 128, tex = new DynamicTexture('grashalme', { width: S, height: S }, scene, true);
@@ -59,6 +61,24 @@ export class Grass {
     this.buf = new Float32Array(max * 16);
     this.mesh.thinInstanceSetBuffer('matrix', this.buf, 16, false); this.mesh.thinInstanceCount = 0;
     scene.onBeforeRenderObservable.add(() => this.update());
+  }
+  private orthoMask(w: WorldData) {
+    const T = w.terrain, W = (T.nx - 1) * T.step, D = (T.nz - 1) * T.step, im = new Image();
+    im.onload = () => {
+      const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S;
+      const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
+      g.drawImage(im, 0, 0, S, S); const px = g.getImageData(0, 0, S, S).data;
+      for (let j = 0; j < this.mh; j++) for (let i = 0; i < this.mw; i++) {
+        const k = j * this.mw + i; if (!this.mask[k]) continue;
+        const u = (this.x0 + i + 0.5 - T.x0) / W, v = (this.z0 + j + 0.5 - T.z0) / D;
+        if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+        const o = ((v * S | 0) * S + (u * S | 0)) * 4, r = px[o], gr = px[o + 1], b = px[o + 2];
+        // grün: Grün klar über Rot und Blau (Rasen, Wiese, Böschung); grau/beige/braun → kein Gras
+        if (!(gr > r && gr > b * 1.05 && gr > 45)) this.mask[k] = 0;
+      }
+      this.last.set(1e9, 0, 1e9); // neu verteilen
+    };
+    im.src = './data/ortho/boden_m.webp';
   }
   private grassAt(x: number, z: number) { const i = Math.floor(x - this.x0), j = Math.floor(z - this.z0); return i >= 0 && j >= 0 && i < this.mw && j < this.mh && this.mask[j * this.mw + i] === 1; }
   update() {
