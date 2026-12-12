@@ -64,6 +64,7 @@ export class Grass {
   }
   private orthoMask(w: WorldData) {
     const T = w.terrain, W = (T.nx - 1) * T.step, D = (T.nz - 1) * T.step, im = new Image();
+    let done!: () => void; this.ready = new Promise(r => { done = r; }); im.onerror = () => done();
     im.onload = () => {
       const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S;
       const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
@@ -77,10 +78,17 @@ export class Grass {
         if (!(gr > r && gr > b * 1.05 && gr > 45)) this.mask[k] = 0;
       }
       this.last.set(1e9, 0, 1e9); // neu verteilen
+      done();
     };
     im.src = './data/ortho/boden_m.webp';
   }
-  private grassAt(x: number, z: number) { const i = Math.floor(x - this.x0), j = Math.floor(z - this.z0); return i >= 0 && j >= 0 && i < this.mw && j < this.mh && this.mask[j * this.mw + i] === 1; }
+  /** fertig, sobald die Luftbild-Maske eingerechnet ist */ ready: Promise<void> = Promise.resolve();
+  /** nächste Rasenstelle (Spiralsuche in 2-m-Schritten) – für Tests und Werkzeuge */
+  lawnNear(x: number, z: number, max = 300): { x: number; z: number } | null {
+    for (let r = 0; r <= max; r += 2) for (let a = 0; a < 6.283; a += r ? 2 / r : 7) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (this.grassAt(px, pz)) return { x: px, z: pz }; }
+    return null;
+  }
+  grassAt(x: number, z: number) { const i = Math.floor(x - this.x0), j = Math.floor(z - this.z0); return i >= 0 && j >= 0 && i < this.mw && j < this.mh && this.mask[j * this.mw + i] === 1; }
   update() {
     const c = this.camera.globalPosition;
     if ((c.x - this.last.x) ** 2 + (c.z - this.last.z) ** 2 < 9) return;

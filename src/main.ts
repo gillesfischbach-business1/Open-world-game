@@ -155,7 +155,7 @@ async function main() {
     farClip: m => { player.camera.maxZ = m; env.setFar(m); },
   });
   people.viewDist = P.peopleView; people.animDist = P.animView; traffic.viewDist = P.trafficView; player.camera.maxZ = P.farClip;
-  new Look(scene, env, P, { player, traffic, people, parked: parked.boxes, world, lamps: lampSpots }); // Optik: Wind, Kontaktschatten, Hochöfen-Licht, Blëtz-Fell
+  const look = new Look(scene, env, P, { player, traffic, people, parked: parked.boxes, world, lamps: lampSpots }); // Optik: Wind, Kontaktschatten, Hochöfen-Licht, Blëtz-Fell
 
   const hud = new Hud($('hud'), backend, quality, net, perf), zap = new Zap(scene, { tier: quality, lights: P.heroLight }), sound = new Sound(), missions = new Missions(scene);
   // Ton: echte Aufnahmen, Mischpult, 3D (src/fx/audio) – Freischaltung bei erster Berührung/Taste
@@ -347,7 +347,7 @@ async function main() {
   // Cloud-Betrieb: Bild als Video an den Server, Eingaben vom Spieler zurück
   if (new URLSearchParams(location.search).has('stream')) { perf.target = 30; new Remote(scene, engine, input, canvas); }
   addEventListener('resize', () => { engine.resize(); perf.resize(); });
-  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, net, garages: garagePlans, cafeDoor: CAFE_DOOR, lod2, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
+  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, look, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, net, garages: garagePlans, cafeDoor: CAFE_DOOR, lod2, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
     lux, plates, parkedPlates, places, radio, dlg,
     /** Werkzeug: Himmel als vorgefilterte .env-Datei (tools/sky/make_env.js) */
     makeEnv: async () => { const { EnvironmentTextureTools } = await import('@babylonjs/core'); const buf = await EnvironmentTextureTools.CreateEnvTextureAsync(scene.environmentTexture as never); let s2 = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) s2 += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s2); } };

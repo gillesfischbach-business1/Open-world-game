@@ -457,7 +457,7 @@ try {
   const cops = await G.page.evaluate(() => window.__letz.cops.stats);
   check('Polizei steigt bei hoher Fahndung aus (zu Fuß)', cops.spawned >= 1, `${cops.spawned} Polizisten ausgestiegen`);
   // Hinweis im Auto: am E-Knopf statt mittig über dem Kennzeichen
-  await G.page.evaluate(() => { const L = window.__letz, P = L.player; L.crime(-99); const c = L.traffic.cars.find(c => c.kind === 'traffic' || c.kind === 'parked'); c.kind = 'parked'; c.speed = 0; P.ctrl.setPosition(c.pos.add(new P.position.constructor(2.5, 1.2, 0))); });
+  await G.page.evaluate(() => { const L = window.__letz, P = L.player; L.crime(-99); const c = L.traffic.cars.find(c => (c.kind === 'traffic' || c.kind === 'parked') && !c.dormant && c.root.isEnabled()); c.kind = 'parked'; c.speed = 0; P.ctrl.setPosition(c.pos.add(new P.position.constructor(2.5, 1.2, 0))); });
   await G.page.evaluate(() => new Promise(r => setTimeout(r, 600)));
   await G.page.evaluate(() => { const b = document.querySelector('.btns button.act'); b.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true })); b.dispatchEvent(new TouchEvent('touchend', { bubbles: true })); });
   await G.page.waitForFunction(() => !!window.__letz.car && document.querySelector('.btns button.act')?.classList.contains('hint'), null, { timeout: 30000, polling: 250 }).catch(() => {});
@@ -479,7 +479,14 @@ try {
       wind: !!s.getMaterialByName('laub')?.pluginManager?.getPlugin('Wind'), surf: !!s.getMaterialByName('asphalt')?.pluginManager?.getPlugin('Oberflaeche'),
       kontakt: s.getMeshByName('kontaktschatten')?.thinInstanceCount ?? -1 }; });
   check('Optik: eigener Himmel mit Wolken', base.himmel, base.himmel ? 'Himmels-Shader aktiv' : 'fehlt');
-  check('Optik (mid): Gras, Wind, Oberflächen, Kontaktschatten an', base.gras > 0 && base.wind && base.surf && base.kontakt > 0, `Grasbüschel ${base.gras}, Wind ${base.wind}, Oberflächen ${base.surf}, Kontaktschatten ${base.kontakt}`);
+  // Gras nur auf echtem Grün (Luftbild-Maske): Start auf Pflaster = kein Gras; auf der nächsten Wiese = Gras
+  const lawn = await O.page.evaluate(async () => { const L = window.__letz, G = L.look.grass, P = L.player; await G.ready;
+    const atStart = G.grassAt(P.position.x, P.position.z), w = G.lawnNear(P.position.x, P.position.z); if (!w) return { atStart, w };
+    P.ctrl.setPosition(new P.position.constructor(w.x, L.lux.height(w.x, w.z) + 1.5, w.z)); return { atStart, w }; });
+  await frames(O.page, 8);
+  base.gras = await O.page.evaluate(() => window.__letz.scene.getMeshByName('grasbueschel')?.thinInstanceCount ?? -1);
+  check('Optik: kein Gras auf dem gepflasterten Startplatz (Luftbild-Maske)', lawn.atStart === false, `Start ${lawn.atStart ? 'Rasen' : 'Pflaster'}, Wiese bei ${lawn.w ? lawn.w.x.toFixed(0) + ',' + lawn.w.z.toFixed(0) : '–'}`);
+  check('Optik (mid): Gras (auf Wiese), Wind, Oberflächen, Kontaktschatten an', base.gras > 0 && base.wind && base.surf && base.kontakt > 0, `Grasbüschel ${base.gras}, Wind ${base.wind}, Oberflächen ${base.surf}, Kontaktschatten ${base.kontakt}`);
   // Wetterwechsel: Meldung an Zuhörer, Regen fällt, Straßen werden nass – und wieder trocken/klar
   const rain = await O.page.evaluate(async () => { const L = window.__letz, seen = [];
     L.env.onWeather.add(e => seen.push(e.kind)); L.env.setWeather('rain', 0);
@@ -571,7 +578,7 @@ try {
   const ramp = await V.page.evaluate(() => {
     const L = window.__letz, T = L.traffic, N = L.net;
     return L.garages.map(G => {
-      const hel = G.paths.filter(p => p.y[p.y.length - 1] - p.y[0] > 2).sort((a, b) => a.y[0] - b.y[0])[0]; if (!hel) return { g: G.name, lv: -1 };
+      const hel = G.paths.filter(p => p.y[p.y.length - 1] - p.y[0] > 2 && p.y[0] >= G.base - 0.5).sort((a, b) => a.y[0] - b.y[0])[0]; if (!hel) return { g: G.name, lv: -1 };
       const c = T.cars.find(x => x.kind === 'traffic' && !x.bus && !x.dormant && !x.body && !x.man);
       c.path = hel; c.dir = 1; c.s = 0.5; T.reset(c); c.lane = 0; c.off = N.laneOffset(hel, 1, 0); c.speed = 3; T.place(c); T.plan(c);
       let lv = G.levelAt(c.pos.y + 0.3); for (let t = 0; t < 60 && !c.lost; t += 0.1) { T.simulate(0.1, c.pos.clone(), 0.1); lv = Math.max(lv, G.levelAt(c.pos.y + 0.3)); }
