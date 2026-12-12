@@ -388,6 +388,16 @@ async function main() {
   vehicles.onBump = v => { sound.bump(v); buzz(Math.min(80, 20 + v * 3)); shake = Math.max(shake, Math.min(0.5, v / 40)); };
   resumeQuests();
   let frameNo = 0;
+  // ?diag: Messanzeige für echte Geräte (Bildrate, Bildzeit, Zeichenaufrufe, Dreiecke, Auflösung)
+  if (q.has('diag')) {
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:20;background:#000a;color:#7f7;font:12px monospace;padding:3px 8px;border-radius:6px;pointer-events:none;white-space:pre';
+    document.body.appendChild(d); let worst = 0, last = performance.now();
+    scene.onAfterRenderObservable.add(() => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; });
+    setInterval(() => {
+      let tris = 0; const am = scene.getActiveMeshes(); for (let i = 0; i < am.length; i++) { const m = am.data[i]; tris += m.getTotalIndices() / 3 * Math.max(1, (m as Mesh).thinInstanceCount || 1); }
+      d.textContent = `${tier} · ${engine.getFps().toFixed(0)} FPS · max ${worst.toFixed(0)} ms · ${am.length} Netze · ${(tris / 1000).toFixed(0)}k Dreiecke · ${res.scale.toFixed(2)}× · ${engine.getRenderWidth()}×${engine.getRenderHeight()}`; worst = 0;
+    }, 1000);
+  }
   const minFrame = pre.fps && !STREAM ? 1000 / pre.fps - 2 : 0; let lastT = performance.now();
   engine.runRenderLoop(() => {
     const now = performance.now();
