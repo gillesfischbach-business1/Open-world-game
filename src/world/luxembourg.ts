@@ -149,9 +149,9 @@ const stopPlate = (A: LuxAtlas, s: LuxStop) => A.draw('hs:' + s.n + '|' + s.t, 1
 interface Poster { bg: string; fg: string; ac: string; t: string[]; s: string; }
 const POSTERS: Poster[] = [
   { bg: '#16161d', fg: '#fff', ac: '#ffcf3a', t: ['ROCKHAL', 'D\'Héichiewen-', 'Rocker', 'live!'], s: 'Haut den Owend · Dieren 19 Auer' },
-  { bg: '#f3d36b', fg: '#3a2410', ac: '#b5401c', t: ['GROMPERE-', 'KICHELCHER', 'frësch aus', 'der Fritür'], s: 'All Freideg op der Plaza' },
+  { bg: '#f3d36b', fg: '#3a2410', ac: '#b5401c', t: ['GROMPERE-', 'KICHELCHER', 'frësch aus', 'der Friture'], s: 'All Freideg op der Plaza' },
   { bg: '#1d4f91', fg: '#fff', ac: '#ffd400', t: ['SCHUEBER-', 'FOUER', 'zanter 1340'], s: 'Lëtzebuerg · Glacis · Enn August' },
-  { bg: '#e9e1cf', fg: '#2b3a1f', ac: '#6c8a2a', t: ['BOUNE-', 'SCHLUPP', 'Owend'], s: 'Wanterzäit ass Zoppzäit!' },
+  { bg: '#e9e1cf', fg: '#2b3a1f', ac: '#6c8a2a', t: ['BOUNE-', 'SCHLUPP', 'Owend'], s: 'Am Wanter: Zopp!' },
   { bg: '#ffffff', fg: '#1b1b1b', ac: '#c8102e', t: ['WUNNENG', 'ze verlounen', '9 m²', '2.400 €'], s: 'Vue op de Kran inklusiv' },
   { bg: '#0e7c66', fg: '#fff', ac: '#ffe07a', t: ['DEN TRAM', 'kënnt op Belval!', '(Geschwënn.)', '(Bal.)'], s: 'Wäit Planung · kuerz Rees' },
   { bg: '#2a1240', fg: '#fff', ac: '#43e0ff', t: ['RADIO', 'BELVAL', '100,komma', 'BLËTZ'], s: 'De Sender mat Spannung' },

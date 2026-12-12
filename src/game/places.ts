@@ -17,11 +17,11 @@ export interface Place {
 export const PLACES: Place[] = [
   { key: 'massenoire', x0: 128, z0: -158, x1: 180, z1: -96, sign: ['Massenoire', 'D\'Massenoire'],
     here: ['Dir sidd elo bei der Massenoire', 'Sie sind jetzt an der Massenoire'],
-    facts: [['Hei gouf vun 1965 bis Enn vun de 70er déi „schwaarz Mass“ gemaach – domat gouf d\'Lach vum Héichuewen nom Ofstéch zougestoppt.', 'Hier wurde von 1965 bis Ende der 70er die „schwarze Masse“ hergestellt – damit wurde das Stichloch des Hochofens nach dem Abstich verschlossen.'],
+    facts: [['Hei gouf vun 1965 bis Enn vun de 70er déi „schwaarz Mass“ gemaach – domat gouf d\'Lach vum Héichuewen zougestoppt, wann d\'Eisen erausgelaf war.', 'Hier wurde von 1965 bis Ende der 70er die „schwarze Masse“ hergestellt – damit wurde das Stichloch des Hochofens nach dem Abstich verschlossen.'],
       ['Haut ass d\'Massenoire en Ausstellungsraum iwwer d\'Geschicht vu Belval.', 'Heute ist die Massenoire ein Ausstellungsraum über die Geschichte von Belval.']] },
   { key: 'furnace', x0: 72, z0: -240, x1: 200, z1: -128, sign: ['Hauts Fourneaux', 'Héichiewen'],
     here: ['Dir sidd elo bei den Héichiewen', 'Sie sind jetzt bei den Hochöfen'],
-    facts: [['Den Héichuewen B war dee leschten am ganze Land: am August 1997 gouf hei fir d\'lescht Eisen ofgestach.', 'Hochofen B war der letzte im ganzen Land: Im August 1997 wurde hier zum letzten Mal Eisen abgestochen.'],
+    facts: [['Den Héichuewe B war dee leschten am ganze Land: am August 1997 gouf hei fir d\'lescht Eisen ofgestach.', 'Hochofen B war der letzte im ganzen Land: Im August 1997 wurde hier zum letzten Mal Eisen abgestochen.'],
       ['Den Héichuewen A ass ronn 80 Meter héich, de B souguer 93 Meter.', 'Hochofen A ist rund 80 Meter hoch, Hochofen B sogar 93 Meter.'],
       ['Zanter 2000 sinn d\'Héichiewen e Monument national – de Fourneau A gouf dem Lëtzebuerger Vollek geschenkt.', 'Seit 2000 sind die Hochöfen ein Nationaldenkmal – Hochofen A wurde dem luxemburgischen Volk geschenkt.']] },
   { key: 'uni', x0: 70, z0: -360, x1: 155, z1: -185, sign: ['Luxembourg Learning Centre', 'Al Möllerei'],
@@ -52,7 +52,8 @@ export const PLACES: Place[] = [
 
 /** Ortserkennung mit Ortsschild-Einblendung (eigenes kleines HTML-Element im HUD) */
 export class Places {
-  current: Place | null = null; private acc = 0; private seen = new Map<string, number>(); private el: HTMLElement; private hideT = 0;
+  current: Place | null = null; private acc = 0; private seen = new Map<string, number>(); private el: HTMLElement; private hideAt = 0;
+  /** Text der letzten Einblendung (Test, Team AUDIO) */ lastText = '';
   onChange?: (p: Place | null) => void;
   constructor(scene: Scene, root: HTMLElement, private pos: () => Vector3) {
     if (!document.getElementById('lux-places-css')) {
@@ -72,7 +73,7 @@ export class Places {
   /** Ort an einer Stelle (kleinste passende Fläche zuerst – Reihenfolge in PLACES) */
   at(x: number, z: number): Place | null { return PLACES.find(p => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) ?? null; }
   private tick(dt: number) {
-    this.acc += dt; if (this.hideT > 0 && (this.hideT -= dt) <= 0) this.el.classList.remove('on');
+    this.acc += dt; if (this.hideAt && performance.now() > this.hideAt) { this.hideAt = 0; this.el.classList.remove('on'); } // echte Sekunden: ein langes Ruckel-Bild blendet nicht sofort aus
     if (this.acc < 0.3) return; this.acc = 0;
     const p = this.pos(), q = this.at(p.x, p.z);
     // Austritt erst, wenn man 12 m aus der Fläche heraus ist (kein Flackern am Rand)
@@ -86,8 +87,8 @@ export class Places {
     const e = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
     this.el.innerHTML = `<div class="schild">${e(q.sign[0])}${q.sign[1] !== q.sign[0] ? `<small>${e(q.sign[1])}</small>` : ''}</div>` +
       `<div class="txt"><b>${e(q.here[0])}</b><i>${e(q.here[1])}</i><div class="f">${e(f[0])}<i>${e(f[1])}</i></div></div>`;
-    this.el.classList.add('on'); this.hideT = 7;
+    this.el.classList.add('on'); this.hideAt = performance.now() + 7000; this.lastText = this.el.textContent ?? '';
   }
-  /** Text der letzten Einblendung (Test) */
+  /** gerade sichtbarer Text */
   get banner() { return this.el.classList.contains('on') ? this.el.textContent ?? '' : ''; }
 }
