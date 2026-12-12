@@ -73,8 +73,51 @@ try {
       autoLack: s.meshes.filter(m => m.name === 'lack' && m.isEnabled()).length, autoRaeder: s.transformNodes.filter(t => /^wheel-front-left/.test(t.name)).length,
     };
   });
-  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, cafe: 6, tueren: 2, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 10000, baeume: 300, laternen: 300, menschen: 10, autos: 5, autoLack: 5, autoRaeder: 5 };
+  // rahmen: Fensterrahmen gibt es nur an prozeduralen Gebäuden – seit den echten LOD2-Gebäuden (Block „LOD2“ unten) sind das nur noch
+  // die ~190 Gebäude ohne LOD2-Modell (vorher alle 944, Grenze 10000)
+  const need = { gelaende: 1, strassen: 1, gehwege: 1, plaetze: 1, cafe: 6, tueren: 2, ueberwege: 1, waende: 5, fenster: 1, hochofenRost: 2, cowper: 2, bahnhof: 1, ampeln: 3, rahmen: 2000, baeume: 300, laternen: 300, menschen: 10, autos: 5, autoLack: 5, autoRaeder: 5 };
   for (const [k, min] of Object.entries(need)) check(`Welt: ${k}`, world[k] >= min, `${world[k]} (mind. ${min})`);
+
+  // ===== Block LOD2 (Team Welt): echte 3D-Gebäude der ACT (tools/lux/import_lod2.py, src/world/lod2.ts) =====
+  const lod = await A.page.evaluate(async () => {
+    const L = window.__letz, G = L.lod2, w = L.world, T = w.terrain;
+    const h = (x, z) => { const fx = (x - T.x0) / T.step, fz = (z - T.z0) / T.step, i = Math.max(0, Math.min(T.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(T.nz - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), H = T.h, n = T.nx;
+      return (H[j * n + i] * (1 - u) + H[j * n + i + 1] * u) * (1 - v) + (H[(j + 1) * n + i] * (1 - u) + H[(j + 1) * n + i + 1] * u) * v + (T.ofs || 0); };
+    // Lage: Grundriss-Ecken der LOD2-Gebäude gegen die nächste OSM-Gebäudekante (world.json)
+    const segs = []; for (const b of w.B) { const f = b[3]; if (!f || (b[4] && b[4].mh)) continue; for (let i = 0; i < f.length; i += 2) segs.push([f[i], f[i + 1], f[(i + 2) % f.length], f[(i + 3) % f.length]]); }
+    const grid = new Map(), key = (x, z) => Math.floor(x / 20) + ',' + Math.floor(z / 20);
+    for (const sg of segs) { const k = key((sg[0] + sg[2]) / 2, (sg[1] + sg[3]) / 2); (grid.get(k) ?? grid.set(k, []).get(k)).push(sg); }
+    const dists = []; let floating = 0, sunk = 0;
+    for (const fp of G.footprints) {
+      let lo = Infinity;
+      for (let i = 0; i < fp.ring.length; i += 2) {
+        const x = fp.ring[i], z = fp.ring[i + 1]; lo = Math.min(lo, h(x, z)); let best = 9;
+        for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) for (const [ax, az, bx, bz] of grid.get((Math.floor(x / 20) + a) + ',' + (Math.floor(z / 20) + c)) ?? []) {
+          const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z)); }
+        if (best < 3) dists.push(best);
+      }
+      if (fp.base > lo + 0.01) floating++; if (fp.base < lo - 0.5) sunk++;
+    }
+    dists.sort((a, b) => a - b);
+    // Kollision: Strahl (Havok) von außen auf ein hohes LOD2-Gebäude
+    const V = L.player.position.constructor, pe = L.scene.getPhysicsEngine(); let hitName = '';
+    const fp = G.footprints.find(f => f.h > 15 && f.ring.length >= 8);
+    if (fp && pe.raycast) { let cx = 0, cz = 0; const n = fp.ring.length / 2; for (let i = 0; i < fp.ring.length; i += 2) { cx += fp.ring[i] / n; cz += fp.ring[i + 1] / n; }
+      const r = pe.raycast(new V(cx + 80, fp.base + 6, cz), new V(cx, fp.base + 6, cz)); hitName = r.hasHit ? (r.body?.transformNode?.name ?? '?') : 'kein Treffer'; }
+    // nahe Fotos laden (Belval Plaza)
+    for (let k = 0; k < 30 && !G.nearCount; k++) { G.update(0, -20, -113, true); await new Promise(r => setTimeout(r, 500)); }
+    const covered = w.B.filter(b => G.covered.has(b[0])).length;
+    return { n: G.buildings, meshes: G.meshes.length, physik: G.meshes.filter(m => m.physicsBody).length, covered, median: dists[dists.length >> 1] ?? 99, unter1: dists.filter(d => d < 1).length / Math.max(1, dists.length), punkte: dists.length, floating, sunk, hitName, near: G.nearCount,
+      verdeckt: w.B.filter(b => G.covered.has(b[0])).map(b => b[1]).filter(nm => /^Haut fourneau|Park & Ride|Belval-Université$/.test(nm)) };
+  });
+  check('LOD2: echte 3D-Gebäude geladen', lod.n >= 900 && lod.meshes >= 50, `${lod.n} Gebäude in ${lod.meshes} Meshes (Kachel × Atlas-Seite)`);
+  check('LOD2: ersetzt OSM-Klötze', lod.covered >= 600, `${lod.covered} prozedurale Gebäude ersetzt`);
+  check('LOD2: Hochöfen, Parkhaus, Bahnhofsdach bleiben eigene Modelle', lod.verdeckt.length === 0, lod.verdeckt.join(', ') || 'keins ersetzt');
+  check('LOD2: Lage passt zu OSM (Median < 0,8 m, ≥ 65 % unter 1 m)', lod.median < 0.8 && lod.unter1 >= 0.65, `${lod.punkte} Grundriss-Ecken: Median ${lod.median.toFixed(2)} m, ${(lod.unter1 * 100).toFixed(0)} % unter 1 m`);
+  check('LOD2: kein Gebäude schwebt oder versinkt', lod.floating === 0 && lod.sunk === 0, `schwebend ${lod.floating}, > 0,5 m versunken ${lod.sunk}`);
+  check('LOD2: Kollision (Havok-Mesh, Strahl trifft Fassade)', lod.physik === lod.meshes && /^lod2_/.test(lod.hitName), `${lod.physik}/${lod.meshes} mit Physik, Strahl trifft ${lod.hitName}`);
+  check('LOD2: nahe Fassadenfotos werden nachgeladen', lod.near > 0, `${lod.near} Seiten mit nahen Fotos`);
+  // ===== Ende Block LOD2 =====
 
   // Thin-Instances: jedes Viertel darf nur eigene, nahe Positionen zeichnen (Fehler vom 28.11.: geteilte Geometrie)
   const spread = await A.page.evaluate(() => {

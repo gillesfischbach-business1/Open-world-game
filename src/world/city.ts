@@ -197,7 +197,8 @@ function clipHalf(poly: number[][], side: (p: number[]) => number) {
 /** Türöffnung in einer Außenwand (Mitte am Boden auf der Wandlinie, Breite, Höhe über Gelände) */
 export interface DoorCut { x: number; z: number; w: number; h: number; }
 
-export function buildBuildings(w: WorldData, scene: Scene, mats: Materials, height: H, detail = 2, doors: DoorCut[] = []): Mesh[] {
+/** skip: Gebäude-IDs, die durch echte 3D-Gebäude (world/lod2.ts) ersetzt sind */
+export function buildBuildings(w: WorldData, scene: Scene, mats: Materials, height: H, detail = 2, doors: DoorCut[] = [], skip?: Set<string>): Mesh[] {
   const r = rng(2020), walls = new Map<string, GeoBuilder>(), roof = new GeoBuilder(), tiles = new GeoBuilder(), glass = new GeoBuilder(), frame = new GeoBuilder(), posts = new GeoBuilder(), units = new GeoBuilder();
   const winSpots: WindowSpot[] = []; const furnaces: Array<[number[], number]> = []; const vault = new GeoBuilder(), canopy = new GeoBuilder();
   const tints = [new Color3(1, 1, 1), new Color3(0.95, 0.9, 0.82), new Color3(0.85, 0.88, 0.92), new Color3(0.96, 0.86, 0.78), new Color3(0.82, 0.86, 0.8)];
@@ -207,7 +208,7 @@ export function buildBuildings(w: WorldData, scene: Scene, mats: Materials, heig
   const wallsFor = (key: string) => { let g = walls.get(key); if (!g) { g = new GeoBuilder(); walls.set(key, g); } return g; };
   for (const b of w.B) {
     const [, name, hRaw, ring] = b, e: BuildingExt = (b[4] as BuildingExt) || {};
-    if (!ring || ring.length < 6 || e.skip) continue;
+    if (!ring || ring.length < 6 || e.skip || skip?.has(b[0])) continue;
     let ground = 1e9; for (let i = 0; i < ring.length; i += 2) ground = Math.min(ground, height(ring[i], ring[i + 1]));
     if (isFurnace(name)) { furnaces.push([ring, ground]); continue; } // eigene Anlage statt Klotz (world/furnace.ts)
     if (isCanopy(name)) { vaultOver(ring, ground, hRaw, posts, vault, clearOfRail); continue; } // Bahnhof: gewölbtes Dach auf Stützen
