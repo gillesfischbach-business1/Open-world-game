@@ -218,12 +218,13 @@ precision highp float;
 varying vec3 vN; varying vec3 vW; varying vec3 vBase; varying vec3 vF; varying vec4 vK; varying vec3 vHair; varying vec3 vEye; varying float vBl; varying float vS;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uShade;
 uniform vec3 uFog; uniform float uFogDen; uniform vec3 uCam; uniform float uNight; uniform float uTime; uniform float uHi;
-uniform vec4 uGrade; uniform vec2 uRes;
+uniform vec4 uGrade; uniform vec2 uRes; uniform vec4 uTint;
 // Farbabstimmung wie toon.ts: Kontrast, Sättigung, sanfte Vignette
 vec3 grade(vec3 c){
   c = (c - 0.5) * uGrade.x + 0.5;
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGrade.y);
   vec2 sp = gl_FragCoord.xy / uRes - 0.5;
+  c = mix(c, c * uTint.rgb, uTint.a);   // Fotofilter (sonst aus)
   return c * (1.0 - uGrade.z * dot(sp, sp));
 }
 float fill(float d, float aa){ return clamp(0.5 - d / aa, 0.0, 1.0); }

@@ -33,6 +33,7 @@ ein eigenes kleines Auto, ein Schirm zum Gleiten, Tag und Nacht, Riesenrad, Wind
 | Auto ein/aus | F | Auto-Knopf |
 | Springen / Gleiten | Leertaste (halten) | Sprung-Knopf (halten = gleiten mit Schirm) |
 | Menü / Karte | Tab / M | ☰ |
+| Fotomodus | P | 📷 |
 
 ## Starten (für Entwickler)
 
@@ -46,6 +47,8 @@ npm test           # automatischer Spieltest (nach build)
 
 Nützliche Zusätze an der Adresse: `?neu` (neuer Spielstand), `?q=low|mid|s20|high|ultra` (Grafikstufe),
 `?bunt` (alle Viertel schon farbig, zum Anschauen), `?diag` (Messanzeige: Bildrate, Dreiecke, Auflösung), `?stream` (Cloud-Modus).
+
+Die Musik wächst mit: Jede zurückgeholte Farbe bringt ein Instrument dazu (Rot Trommel, Orange Flächenklänge, Gelb Zupfen, Grün Flöte, Blau Bass, Lila Glocken).
 
 In den Optionen (☰ → Optionen) lassen sich Wisch-Empfindlichkeit, Blickumkehr, Vollbild und Grafikstufe einstellen.
 

@@ -75,12 +75,13 @@ varying vec4 vI;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSky; uniform vec3 uGround;
 uniform vec3 uFog; uniform float uFogDen; uniform vec3 uCam; uniform float uNight; uniform float uTime;
 uniform float uHi; uniform vec3 uShade;
-uniform vec4 uGrade; uniform vec2 uRes;
+uniform vec4 uGrade; uniform vec2 uRes; uniform vec4 uTint;
 // Farbabstimmung (statt Nachbearbeitung): Kontrast, Sättigung, sanfte Vignette
 vec3 grade(vec3 c){
   c = (c - 0.5) * uGrade.x + 0.5;
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGrade.y);
   vec2 sp = gl_FragCoord.xy / uRes - 0.5;
+  c = mix(c, c * uTint.rgb, uTint.a);   // Fotofilter (sonst aus)
   return c * (1.0 - uGrade.z * dot(sp, sp));
 }
 void main(){
@@ -146,12 +147,13 @@ precision highp float;
 varying vec3 vN; varying vec3 vW; varying vec4 vC; varying vec3 vL; varying vec2 vUV; varying float vM; varying float vM2;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSky; uniform vec3 uFog; uniform float uFogDen; uniform vec3 uCam; uniform float uTime; uniform float uNight;
 uniform float uClean; varying float vS;
-uniform vec4 uGrade; uniform vec2 uRes;
+uniform vec4 uGrade; uniform vec2 uRes; uniform vec4 uTint;
 // Farbabstimmung (statt Nachbearbeitung): Kontrast, Sättigung, sanfte Vignette
 vec3 grade(vec3 c){
   c = (c - 0.5) * uGrade.x + 0.5;
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGrade.y);
   vec2 sp = gl_FragCoord.xy / uRes - 0.5;
+  c = mix(c, c * uTint.rgb, uTint.a);   // Fotofilter (sonst aus)
   return c * (1.0 - uGrade.z * dot(sp, sp));
 }
 
@@ -179,12 +181,13 @@ void main(){ vD = position; gl_Position = worldViewProjection * vec4(position, 1
 const SKY_FS = /* glsl */`
 precision highp float; varying vec3 vD;
 uniform vec3 uTop; uniform vec3 uFog; uniform vec3 uSun; uniform vec3 uSunCol; uniform float uTime; uniform float uNight; uniform float uClouds; uniform sampler2D uCloud;
-uniform vec4 uGrade; uniform vec2 uRes;
+uniform vec4 uGrade; uniform vec2 uRes; uniform vec4 uTint;
 // Farbabstimmung (statt Nachbearbeitung): Kontrast, Sättigung, sanfte Vignette
 vec3 grade(vec3 c){
   c = (c - 0.5) * uGrade.x + 0.5;
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGrade.y);
   vec2 sp = gl_FragCoord.xy / uRes - 0.5;
+  c = mix(c, c * uTint.rgb, uTint.a);   // Fotofilter (sonst aus)
   return c * (1.0 - uGrade.z * dot(sp, sp));
 }
 
@@ -217,14 +220,14 @@ Effect.ShadersStore.skyVertexShader = SKY_VS;
 Effect.ShadersStore.skyFragmentShader = SKY_FS;
 
 const BASE_ATTR = ['position', 'normal', 'color', 'uv', 'uv2'];
-export const COMMON_U = ['world', 'viewProjection', 'uTime', 'uSway', 'uSun', 'uSunCol', 'uSky', 'uGround', 'uFog', 'uFogDen', 'uCam', 'uNight', 'uDist', 'uHi', 'uClean', 'uShade', 'uGrade', 'uRes'];
+export const COMMON_U = ['world', 'viewProjection', 'uTime', 'uSway', 'uSun', 'uSunCol', 'uSky', 'uGround', 'uFog', 'uFogDen', 'uCam', 'uNight', 'uDist', 'uHi', 'uClean', 'uShade', 'uGrade', 'uRes', 'uTint'];
 
 /** Gemeinsame Werte (Licht, Nebel, Bezirke) für alle Materialien */
 export class Look {
   sun = new Vector3(0.4, 0.8, 0.3).normalize(); sunCol = new Color3(1, 0.95, 0.85); sky = new Color3(0.55, 0.7, 0.95); ground = new Color3(0.35, 0.3, 0.28);
   fog = new Color3(0.75, 0.85, 0.95); shadeCol = new Color3(0.5, 0.5, 0.65);
   /** Kontrast, Sättigung, Vignette */
-  grade = new Vector4(1.06, 1.08, 0.5, 0); private res = new Vector2(1, 1); top = new Color3(0.25, 0.5, 0.95); fogDen = 0.0024; night = 0; time = 0; hi = 1; clean = 0.2; clouds = 1;
+  grade = new Vector4(1.06, 1.08, 0.5, 0); tint = new Vector4(1, 1, 1, 0); private res = new Vector2(1, 1); top = new Color3(0.25, 0.5, 0.95); fogDen = 0.0024; night = 0; time = 0; hi = 1; clean = 0.2; clouds = 1;
   dist: Vector4[] = []; private mats: ShaderMaterial[] = []; sky_?: ShaderMaterial;
   /** Material-Texturen (Texture2DArray) – nur unter WebGL2 */
   tex: BaseTexture | null = null;
@@ -245,7 +248,7 @@ export class Look {
     m.backFaceCulling = false; this.mats.push(m); return m;
   }
   skyMat() {
-    const m = new ShaderMaterial('himmel', this.scene, { vertex: 'sky', fragment: 'sky' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'uTop', 'uFog', 'uSun', 'uSunCol', 'uTime', 'uNight', 'uClouds', 'uGrade', 'uRes'], samplers: ['uCloud'] });
+    const m = new ShaderMaterial('himmel', this.scene, { vertex: 'sky', fragment: 'sky' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'uTop', 'uFog', 'uSun', 'uSunCol', 'uTime', 'uNight', 'uClouds', 'uGrade', 'uRes', 'uTint'], samplers: ['uCloud'] });
     const ct = new RawTexture(makeCloudPixels(512), 512, 512, Constants.TEXTUREFORMAT_RGBA, this.scene, true, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE);
     ct.wrapU = ct.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE; m.setTexture('uCloud', ct);
     m.backFaceCulling = false; m.disableDepthWrite = true; this.sky_ = m; return m;
@@ -259,10 +262,10 @@ export class Look {
     for (const m of this.mats) {
       m.setFloat('uTime', this.time); m.setFloat('uSway', 1); m.setVector3('uSun', this.sun); m.setColor3('uSunCol', this.sunCol);
       m.setColor3('uSky', this.sky); m.setColor3('uGround', this.ground); m.setColor3('uFog', this.fog); m.setFloat('uFogDen', this.fogDen);
-      m.setVector3('uCam', cam); m.setFloat('uNight', this.night); m.setFloat('uHi', this.hi); m.setFloat('uClean', this.clean); m.setColor3('uShade', this.shadeCol); m.setArray4('uDist', flat as unknown as number[]); m.setVector4('uGrade', this.grade); m.setVector2('uRes', this.res);
+      m.setVector3('uCam', cam); m.setFloat('uNight', this.night); m.setFloat('uHi', this.hi); m.setFloat('uClean', this.clean); m.setColor3('uShade', this.shadeCol); m.setArray4('uDist', flat as unknown as number[]); m.setVector4('uGrade', this.grade); m.setVector2('uRes', this.res); m.setVector4('uTint', this.tint);
     }
     const s = this.sky_;
-    if (s) { s.setColor3('uTop', this.top); s.setColor3('uFog', this.fog); s.setVector3('uSun', this.sun); s.setColor3('uSunCol', this.sunCol); s.setFloat('uTime', this.time); s.setFloat('uNight', this.night); s.setFloat('uClouds', this.clouds); s.setVector4('uGrade', this.grade); s.setVector2('uRes', this.res); }
+    if (s) { s.setColor3('uTop', this.top); s.setColor3('uFog', this.fog); s.setVector3('uSun', this.sun); s.setColor3('uSunCol', this.sunCol); s.setFloat('uTime', this.time); s.setFloat('uNight', this.night); s.setFloat('uClouds', this.clouds); s.setVector4('uGrade', this.grade); s.setVector2('uRes', this.res); s.setVector4('uTint', this.tint); }
   }
 }
 

@@ -108,7 +108,7 @@ export class Player {
   }
   enterCar(car: Car) { this.car = car; car.ai = undefined; car.parked = false; this.c.visible = false; this.c.speed = 0; }
   exitCar() {
-    const car = this.car!; this.car = null; car.speed = 0; car.parked = true; this.c.visible = true;
+    const car = this.car!; this.car = null; car.speed = Math.max(-3, Math.min(6, car.speed)); car.parked = true; this.c.visible = true;
     // Erst links/rechts, dann vorne/hinten; auf Brücken zählt das Wasser darunter nicht
     const cs = Math.cos(car.yaw), sn = Math.sin(car.yaw), onDeck = groundAt(car.x, car.z, car.y + 1) > heightAt(car.x, car.z) + 0.5;
     const tries: [number, number][] = [[cs * 2.1, -sn * 2.1], [-cs * 2.1, sn * 2.1], [sn * 3.4, cs * 3.4], [-sn * 3.4, -cs * 3.4]];

@@ -154,11 +154,11 @@ async function main() {
     if (qq.reward.restore) {
       const c = qq.reward.restore; if (!save.restored.includes(c)) save.restored.push(c);
       if (!save.unlocked.includes(c)) save.unlocked.push(c); save.energy[c] = 100;
-      hud.banner(`${COLORS[c].name} ist zurück!`, qq.outro, COLORS[c].hex); hud.drawBase(save.restored);
-      flash(COLORS[c].hex);
-    } else hud.banner('Auftrag erledigt', qq.outro, col);
-    hud.toast(`+${qq.reward.lux} Lux${qq.reward.item ? ' · ' + ITEMS[qq.reward.item].name : ''}`, '#ffd93b');
-    setTimeout(() => hud.toast('💡 ' + qq.lesson, col, 6000), 1500);
+      hud.drawBase(save.restored); flash(COLORS[c].hex);
+    }
+    // eine Karte statt gestapelter Meldungen: Titel, Abschluss, Belohnung, Lehrsatz – zum Wegtippen
+    const rc = qq.reward.restore ? COLORS[qq.reward.restore] : null;
+    hud.reward(rc ? `${rc.name} ist zurück!` : 'Auftrag erledigt', qq.title, qq.outro, `+${qq.reward.lux} Lux${qq.reward.item ? ' · ' + ITEMS[qq.reward.item].icon + ' ' + ITEMS[qq.reward.item].name : ''}${rc ? ' · neues Instrument in der Musik' : ''}`, qq.lesson, rc ? rc.hex : col);
     if (qq.id === 'orange-b') world.solarRoof.setEnabled(true);
     if (qq.id === 'blau-b') save.clean = 1;
     if (qq.id === 'finale') { save.festival = true; world.festival.setEnabled(true); festivalT = 60; fireworks.active = true; }
@@ -278,6 +278,7 @@ async function main() {
   // ---------------- Eingaben ----------------
   const act = (a: Action | string) => {
     sound.unlock();
+    if (photoOn) return;
     if (hud.dialogOpen) { if (a === 'interact' || a === 'jump') hud.dlgNext?.(); return; }
     if (hud.panelOpen) { if (a === 'menu' || a === 'interact' || a === 'map' || a === 'quests') { hud.closePanel(); } return; }
     if (busy) return;
@@ -290,6 +291,7 @@ async function main() {
         const c = vehicles.nearest(player.c.x, player.c.z, 4.5, true); if (c) { player.enterCar(c); hud.toast('Fahren: W/S oder Joystick · F zum Aussteigen', '#ffffff'); }
         break;
       }
+      case 'photo': openPhoto(); break;
       case 'menu': openMenu('auftraege'); break;
       case 'map': openMenu('karte'); break;
       case 'quests': openMenu('auftraege'); break;
@@ -302,6 +304,31 @@ async function main() {
   function goFull() {
     const d = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
     (d.requestFullscreen?.() ?? Promise.resolve(d.webkitRequestFullscreen?.())).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
+  }
+  // ---------------- Fotomodus: Oberfläche aus, Filter je gesammelter Farbe, Bild speichern ----------------
+  let photoOn = false;
+  function openPhoto() {
+    if (busy || player.car) { if (player.car) hud.toast('Für Fotos bitte aussteigen.'); return; }
+    photoOn = true; input.blocked = true; sound.click();
+    const base = look.grade.clone();
+    const filters: { name: string; col: string; g: [number, number, number]; t: [string, number] }[] = [
+      { name: 'Natürlich', col: '#ffffff', g: [base.x, base.y, base.z], t: ['#ffffff', 0] },
+      { name: 'Schwarz-Weiß', col: '#9aa0a8', g: [1.18, 0, 0.9], t: ['#ffffff', 0] },
+      { name: 'Erinnerung', col: '#ffd9a0', g: [0.95, 0.7, 1.1], t: ['#ffd39a', 0.35] },
+      ...[...new Set(save.unlocked)].map(c => ({ name: COLORS[c].name, col: COLORS[c].hex, g: [1.08, 1.25, 0.8] as [number, number, number], t: [COLORS[c].hex, 0.22] as [string, number] })),
+    ];
+    hud.photo(filters, {
+      filter: i => { const f = filters[i]; look.grade.set(f.g[0], f.g[1], f.g[2], 0); const n = parseInt(f.t[0].slice(1), 16); look.tint.set((n >> 16 & 255) / 160, (n >> 8 & 255) / 160, (n & 255) / 160, f.t[1]); sound.click(); },
+      shoot: () => {
+        sound.click(); buzz(30);
+        scene.onAfterRenderObservable.addOnce(() => engine.getRenderingCanvas()!.toBlob(b => {
+          if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+          a.download = `faarwen-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          hud.toast('📷 Foto gespeichert', '#ffffff', 1800);
+        }, 'image/png'));
+      },
+      close: () => { photoOn = false; input.blocked = false; look.grade.copyFrom(base); look.tint.w = 0; },
+    });
   }
   function openMenu(tab: string) {
     input.blocked = true;
@@ -465,13 +492,13 @@ async function main() {
       if (g) { const dx = g.x - px, dz = g.z - pz; const ang = Math.atan2(dx, dz) - player.yaw; hud.setTracker(g.title, g.hint, Math.hypot(dx, dz), ang - Math.PI / 2, g.col); } else hud.setTracker(null, '', null, null, '#fff');
       const gt = QUESTS.map(x => { const s = stepOf(x); return s?.k === 'goto' && s.time ? qs(x.id).t! - clock : null; }).find(x => x !== null) ?? (job ? job.deadline - clock : null);
       hud.setTimer(gt ?? null);
-      sound.district = d.id; sound.colorful = bunt ? 1 : 0;
+      sound.district = d.id; sound.colorful = bunt ? 1 : 0; sound.layers = save.restored;
       if (Math.random() < 0.1) hud.setWheel(save);
     }
-    if (mapT > 0.25) { mapT = 0; hud.updateMap(px, pz, player.car ? player.car.yaw : player.c.yaw, mapMarks); }
+    if (mapT > 0.25) { mapT = 0; hud.updateMap(px, pz, player.car ? player.car.yaw : player.c.yaw, mapMarks, player.yaw); }
     if (saveT > 6) { saveT = 0; save.pos = player.car ? null : [Math.round(px * 10) / 10, Math.round(pz * 10) / 10]; save.picked = [...picked]; save.revealed = [...revealed]; store(save); }
     hud.updateBubbles(project);
-    sound.tick();
+    sound.tick(); sound.engine(player.car ? player.car.speed : null);
     scene.render();
   });
 }
