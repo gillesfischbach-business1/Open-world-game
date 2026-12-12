@@ -20,6 +20,7 @@ import { Lod2 } from './world/lod2';
 import { buildCafe, CAFE_DOOR } from './world/cafe';
 import { buildProps, lampSpots, seats } from './world/props';
 import { Environment } from './world/environment';
+import { Look } from './fx/look';
 import { Network } from './world/network';
 import { Player } from './player/player';
 import { People, type Person } from './npc/people';
@@ -66,7 +67,7 @@ async function main() {
 
   setLoad(0.1, 'Kaart vu Belval…');
   const [world, dialog] = await Promise.all([loadWorld(f => setLoad(0.1 + f * 0.25)), loadDialog()]);
-  const height = makeHeight(world), mats = new Materials(scene, quality === 'low');
+  const height = makeHeight(world), mats = new Materials(scene, quality === 'low', P.look);
   setLoad(0.38, 'Gelände'); await tick();
   // Boden-Farbe aus dem offiziellen Luftbild (ACT, CC0); ?noortho = alte Gras-Textur
   const ortho = new URLSearchParams(location.search).has('noortho') ? null : perf.device.mobile || quality === 'low' ? 'm' as const : 'h' as const;
@@ -143,9 +144,10 @@ async function main() {
     shadows: on => env.setShadows(on), ssao: on => env.setSSAO(on), bloom: on => env.setBloom(on),
     peopleView: m => { people.viewDist = m; }, animView: m => { people.animDist = m; }, maxPeople: n => { people.maxActive = n; },
     trafficView: m => { traffic.viewDist = m; },
-    farClip: m => { player.camera.maxZ = m; scene.fogDensity = 0.0016 * Math.max(1, 3500 / m); },
+    farClip: m => { player.camera.maxZ = m; env.setFar(m); },
   });
   people.viewDist = P.peopleView; people.animDist = P.animView; traffic.viewDist = P.trafficView; player.camera.maxZ = P.farClip;
+  new Look(scene, env, P, { player, traffic, people, parked: parked.boxes, world, lamps: lampSpots }); // Optik: Wind, Kontaktschatten, Hochöfen-Licht, Blëtz-Fell
 
   const hud = new Hud($('hud'), backend, quality, net, perf), zap = new Zap(scene, { tier: quality, lights: P.heroLight }), sound = new Sound(), missions = new Missions(scene);
   // Ton: echte Aufnahmen, Mischpult, 3D (src/fx/audio) – Freischaltung bei erster Berührung/Taste

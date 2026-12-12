@@ -85,9 +85,9 @@ for lv, size, q in (('h', 4096, 82), ('m', 2048, 80)):
     im = lift(render(size)).filter(ImageFilter.MedianFilter(7 if size >= 4096 else 3)).filter(ImageFilter.GaussianBlur(1.5 if size >= 4096 else 0.75)); fn = os.path.join(A.out, f'boden_{lv}.webp'); im.save(fn, 'WEBP', quality=q, method=6)
     print(fn, im.size, os.path.getsize(fn) // 1000, 'kB')
 
-# Detailkarte aus der Gras-Textur (Poly Haven, CC0): Graustufe um 0,5 zentriert, Normale aus der Normalenkarte
-d = np.asarray(Image.open(os.path.join(ROOT, 'public/assets/tex/leafy_grass_diff.webp')).convert('L').resize((512, 512), Image.LANCZOS), float) / 255
-n = np.asarray(Image.open(os.path.join(ROOT, 'public/assets/tex/leafy_grass_nor.webp')).convert('RGB').resize((512, 512), Image.LANCZOS), float) / 255
+# Detailkarte aus der Gras-Textur (ambientCG Grass004, CC0): Graustufe um 0,5 zentriert, Normale aus der Normalenkarte
+d = np.asarray(Image.open(os.path.join(ROOT, 'public/assets/tex/grass004_diff.webp')).convert('L').resize((512, 512), Image.LANCZOS), float) / 255
+n = np.asarray(Image.open(os.path.join(ROOT, 'public/assets/tex/grass004_nor.webp')).convert('RGB').resize((512, 512), Image.LANCZOS), float) / 255
 r = np.clip(0.5 + (d - d.mean()) * 0.9, 0, 1)
 det = np.stack([r, n[:, :, 1], np.full_like(r, 0.5), n[:, :, 0]], 2)
 fn = os.path.join(A.out, 'detail.webp'); Image.fromarray((det * 255).astype(np.uint8), 'RGBA').save(fn, 'WEBP', quality=85, lossless=False)

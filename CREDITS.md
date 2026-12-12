@@ -13,8 +13,10 @@
 | Baumstandorte, -höhen, Kronenbreiten (public/data/trees.json, tools/lux/baeume.py) | ACT Luxembourg, [data.public.lu „LiDAR 2024 – Arbres“](https://data.public.lu/fr/datasets/lidar-2024-arbres/) | CC0 |
 | Laternenstandorte aus der LiDAR-Punktwolke 2024 (public/data/masten.json, tools/lux/masten.py) | ACT Luxembourg, data.public.lu „Lidar 2024 – Relevé 3D“ | CC0 |
 | Fahrbahnbreiten gemessen an Orthofoto 2025 + LiDAR-MNT 2024 (tools/lux/strassen.py) | ACT Luxembourg | CC0 |
-| Texturen (Asphalt, Pflaster, Gras, Putz, Beton, Fassade, Ziegel, Rost, Dachziegel, Kies, Erde, Wellblech, Hausputz) | [Poly Haven](https://polyhaven.com) | CC0 |
+| Texturen (Putz, Fassade, Ziegel, Rost, Dachziegel, Kies, Erde, Wellblech, Hausputz) | [Poly Haven](https://polyhaven.com) | CC0 |
 | Himmels-Panorama „kloofendal_48d_partly_cloudy_puresky“ | [Poly Haven](https://polyhaven.com) | CC0 |
+| Texturen Asphalt (Asphalt025A), Gehweg-Betonstein (PavingStones108), Sichtbeton (Concrete034), Rasen (Grass004) | [ambientCG](https://ambientcg.com) | CC0 |
+| Farbabstimmung der Böden nach dem offiziellen Orthofoto 2025 (nur Vorlage, nicht im Spiel enthalten) | [geoportail.lu / data.public.lu](https://data.public.lu) | CC0 |
 | Himmel als vorgefilterte .env-Fassung (Handys) – aus demselben Panorama (tools/sky/make_env.js) | Poly Haven | CC0 |
 | Modelle: Bank, Strauch, Pflanzkübel | [Poly Haven](https://polyhaven.com) | CC0 |
 | Baum-Texturen (Blätter, Rinde) aus „Tree Small 02“ – zu Blätter-Wolken umgebaut (tools/trees/make_leaf_card.py) | [Poly Haven](https://polyhaven.com/a/tree_small_02) | CC0 |
