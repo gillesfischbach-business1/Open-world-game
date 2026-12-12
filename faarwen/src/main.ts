@@ -2,6 +2,7 @@
  * Faarwen – Die Farben von Qasrbourg
  * Open-World-Anime-Spiel über Farbpsychologie im Alltag. Startpunkt: baut alles auf und führt die Spielschleife.
  */
+import { Camera } from '@babylonjs/core/Cameras/camera';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -11,7 +12,7 @@ import { Vector3, Vector4, Matrix } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
-import { Look, setTimeOfDay } from './render/toon';
+import { Look, setTimeOfDay, makeMaterialTexture } from './render/toon';
 import { PulseRing, Fireworks } from './render/fx';
 import { buildWorld } from './world/build';
 import { DISTRICTS, districtAt, groundAt, heightAt } from './world/layout';
@@ -22,7 +23,7 @@ import { Player } from './actors/player';
 import { Vehicles, type Car } from './actors/vehicles';
 import { Input, type Action } from './core/input';
 import { Sound } from './core/sound';
-import { PRESETS, Resolution, chooseTier, detect, savedTier, saveTier, type Tier } from './core/perf';
+import { PRESETS, Resolution, TIER_ORDER, chooseTier, detect, savedTier, saveTier, type Tier } from './core/perf';
 import { Remote } from './core/remote';
 import { COLORS, COLOR_ORDER, type ColorId } from './game/colors';
 import { P, type PoiId } from './game/pois';
@@ -51,12 +52,15 @@ async function main() {
 
   setLoad(15, 'Licht und Farben …'); await frame();
   const look = new Look(scene); look.fogDen = pre.fog; look.clouds = pre.clouds ? 1 : 0;
+  look.tex = makeMaterialTexture(scene, pre.tex, pre.aniso);
   const satCur: Record<string, number> = {};
   const satTarget = (id: string) => id === 'weiss' ? 0.45 + 0.65 * save.restored.length / 6 : save.restored.includes(id as ColorId) ? 1.12 : 0.3;
   for (const d of DISTRICTS) satCur[d.id] = satTarget(d.id);
   look.dist = DISTRICTS.map(d => new Vector4(d.x, d.z, d.r, satCur[d.id]));
   const sky = CreateSphere('himmel', { diameter: 1600, segments: 12, sideOrientation: Mesh.BACKSIDE }, scene);
   sky.material = look.skyMat(); sky.infiniteDistance = true; sky.alwaysSelectAsActiveMesh = true; sky.isPickable = false;
+  // Himmel zuletzt zeichnen: nur dort, wo keine Welt ist (spart den teuren Wolken-Shader auf verdeckten Pixeln)
+  sky.renderingGroupId = 1; scene.setRenderingAutoClearDepthStencil(1, false, false, false);
 
   setLoad(30, 'Qasrbourg wird gebaut …'); await frame();
   for (const qq of QUESTS) for (const st of qq.steps) if (st.k === 'collect') for (const [x, z] of st.spots) reserve(x, z, 3);
@@ -83,6 +87,9 @@ async function main() {
   const fireworks = new Fireworks(scene, look, () => sound.firework());
   const input = new Input(canvas);
   const hud = new Hud(input.touch);
+  // Rückmeldung: kurzes Vibrieren (nur Handy), Kamera-Wackeln, Bildwinkel-Stoß
+  const buzz = (ms: number) => { if (input.touch) try { navigator.vibrate?.(ms); } catch { /* nicht unterstützt */ } };
+  let shake = 0, fovKick = 0, baseFov = 0.95;
   scene.activeCamera = player.cam;
   player.cam.maxZ = 2200;
 
@@ -90,13 +97,15 @@ async function main() {
   let pipeline: DefaultRenderingPipeline | null = null;
   if (pre.bloom) {
     pipeline = new DefaultRenderingPipeline('pp', tier === 'high' || tier === 'ultra', scene, [player.cam]);
-    pipeline.bloomEnabled = true; pipeline.bloomThreshold = 0.92; pipeline.bloomWeight = 0.45; pipeline.bloomKernel = tier === 'mid' ? 32 : 64; pipeline.bloomScale = 0.5;
-    pipeline.fxaaEnabled = pre.fxaa; pipeline.imageProcessingEnabled = true;
-    pipeline.imageProcessing.contrast = 1.12; pipeline.imageProcessing.exposure = 1.0; pipeline.imageProcessing.vignetteEnabled = true; pipeline.imageProcessing.vignetteWeight = 1.4;
+    pipeline.bloomEnabled = true; pipeline.bloomThreshold = 0.97; pipeline.bloomWeight = 0.32; pipeline.bloomKernel = tier === 'mid' ? 32 : 64; pipeline.bloomScale = 0.5;
+    pipeline.fxaaEnabled = pre.fxaa; pipeline.imageProcessingEnabled = false;   // Farbabstimmung macht der Toon-Shader selbst
     pipeline.samples = pre.msaa;
   }
-  const res = new Resolution(pre, dev.mobile ? 30 : 50, s => engine.setHardwareScalingLevel(1 / s));
-  addEventListener('resize', () => { engine.resize(); res.fit(); });
+  const res = new Resolution(pre, pre.target, s => engine.setHardwareScalingLevel(1 / s));
+  // Hochformat: waagrechtes Sichtfeld festhalten, sonst sieht man am Handy nur einen schmalen Streifen
+  const fitFov = () => { const portrait = innerHeight > innerWidth * 1.05; player.cam.fovMode = portrait ? Camera.FOVMODE_HORIZONTAL_FIXED : Camera.FOVMODE_VERTICAL_FIXED; baseFov = portrait ? 1.15 : 0.95; player.cam.fov = baseFov; };
+  fitFov();
+  addEventListener('resize', () => { engine.resize(); res.fit(); fitFov(); });
 
   // ---------------- Spiellogik ----------------
   let lastPulse = { color: '' as string, x: 0, z: 0, t: -99 };
@@ -115,6 +124,14 @@ async function main() {
     if (s.k === 'goto' && s.time) st.t = clock + s.time; else if (s.k !== 'collect') st.t = 0;
     checkInstant(qq);
   }
+  // Nach dem Laden: Sammel-Teile wieder auslegen, Zeitlimits neu starten.
+  function resumeQuests() {
+    for (const qq of QUESTS) {
+      const st = qs(qq.id), s = stepOf(qq); if (!s) continue;
+      if (s.k === 'collect') pickups.spawnQuest(qq.id, s.tag, s.spots, s.hidden, picked, revealed);
+      if (s.k === 'goto' && s.time) st.t = clock + s.time;
+    }
+  }
   function checkInstant(qq: Quest) {
     const s = stepOf(qq); if (!s) return;
     if (s.k === 'buy' && has(save, s.item, s.n ?? 1)) advance(qq);
@@ -130,7 +147,7 @@ async function main() {
     sound.click(); onStepEnter(qq); store(save);
   }
   function complete(qq: Quest) {
-    const st = qs(qq.id); st.done = true; pickups.clearQuest(qq.id);
+    const st = qs(qq.id); st.done = true; pickups.clearQuest(qq.id); buzz(60);
     save.lux += qq.reward.lux; if (qq.reward.item) addItem(save, qq.reward.item);
     const col = qq.color === 'weiss' ? '#ffffff' : COLORS[qq.color].hex;
     sound.success();
@@ -192,8 +209,8 @@ async function main() {
       const d = ITEMS[it], p = price(it, id);
       if (save.lux < p) return `Zu wenig Lux (${p} nötig). Erledige Aufträge oder Lieferungen!`;
       save.lux -= p; sound.coin();
-      if (d.kind === 'kleidung') { save.owned.push(it); wear(d.color!); return `${d.name} gekauft und angezogen!`; }
-      if (it === 'schierm') { save.owned.push(it); player.hasGlider = true; return 'Faarfschierm gekauft! Im Sprung Springen gedrückt halten.'; }
+      if (d.kind === 'kleidung') { save.owned.push(it); wear(d.color!); store(save); return `${d.name} gekauft und angezogen!`; }
+      if (it === 'schierm') { save.owned.push(it); player.hasGlider = true; store(save); return 'Faarfschierm gekauft! Springen gedrückt halten, um zu gleiten.'; }
       addItem(save, it); for (const qq of QUESTS) checkInstant(qq); store(save);
       return `${d.icon} ${d.name} gekauft.`;
     });
@@ -214,7 +231,7 @@ async function main() {
     if (save.energy[c] < 25) { hud.toast(`Zu wenig ${COLORS[c].name}-Energie. Sammle Tropfen oder iss etwas.`, COLORS[c].hex); return; }
     save.energy[c] -= 25; hud.setWheel(save);
     const { x, z, y } = player.c; ring.fire(x, y + 0.2, z, COLORS[c].rgb); sound.pulse(220 * (1 + COLOR_ORDER.indexOf(c) * 0.12)); flash(COLORS[c].hex);
-    lastPulse = { color: c, x, z, t: clock };
+    lastPulse = { color: c, x, z, t: clock }; buzz(25); shake = Math.max(shake, 0.15); fovKick = 0.1;
     const n = pickups.reveal(c, x, z, 32, revealed); if (n) hud.toast(`${n} versteckte Dinge sichtbar geworden!`, COLORS[c].hex);
     if (c === 'rot') { player.boost = 1.45; player.boostT = 8; hud.toast('Mut-Welle: schneller für 8 Sekunden!', COLORS.rot.hex); }
     // Passanten reagieren
@@ -227,12 +244,12 @@ async function main() {
   const pulseLine = (c: ColorId) => pickOne({ rot: ['Ich trau mich was!', 'Los geht’s!'], orange: ['Mir ist gerade so warm ums Herz.', 'Kommt, setzt euch zu uns!'], gelb: ['Ah, jetzt verstehe ich!', 'Alles ganz klar.'], gruen: ['Riecht nach Frühling!', 'Die Blumen!'], blau: ['Tief durchatmen …', 'Alles wird gut.'], lila: ['Hast du das auch gesehen?', 'Wie ein Traum …'] }[c]);
 
   function onPickup(p: Pickup): boolean {
-    if (p.kind === 'muenze') { save.lux += 5; picked.add(p.id); save.picked.push(p.id); sound.coin(); return true; }
+    if (p.kind === 'muenze') { save.lux += 5; picked.add(p.id); save.picked.push(p.id); sound.coin(); buzz(8); return true; }
     if (p.kind === 'tropfen') {
       const c = p.color!; save.energy[c] = Math.min(100, save.energy[c] + 35);
       if (!save.unlocked.includes(c)) { save.unlocked.push(c); save.sel = c; hud.banner(COLORS[c].name, `${COLORS[c].gift} – ${COLORS[c].pulse}`, COLORS[c].hex); }
       else hud.toast(`${COLORS[c].name}-Tropfen: +35 Energie`, COLORS[c].hex);
-      picked.add(p.id); save.picked.push(p.id); sound.pickup(); hud.setWheel(save);
+      picked.add(p.id); save.picked.push(p.id); sound.pickup(); buzz(20); hud.setWheel(save);
       if (p.tag === 'start-tropfen') { const qq = questById('prolog'); if (stepOf(qq)?.k === 'collect') advance(qq); }
       return true;
     }
@@ -241,7 +258,7 @@ async function main() {
     if (!qq || s?.k !== 'collect' || s.tag !== p.tag) return false;
     if (p.tag === 'pflanzstelle') { if (!has(save, 'setzling')) { if (clock - lastHint > 3) { hud.toast('Du brauchst einen Setzling (Saatgutladen).', '#4fd67a'); lastHint = clock; } return false; } addItem(save, 'setzling', -1); hud.toast('🌱 Baum gepflanzt!', '#4fd67a'); }
     else hud.toast(`${ITEMS[p.tag]?.icon ?? '✓'} ${ITEMS[p.tag]?.name ?? p.tag} eingesammelt`, '#ffd93b');
-    picked.add(p.id); save.picked.push(p.id); sound.pickup();
+    picked.add(p.id); save.picked.push(p.id); sound.pickup(); buzz(15);
     const st = qs(qq.id); st.t = (st.t ?? 0) + 1;
     if (st.t >= s.n) advance(qq);
     return true;
@@ -262,7 +279,7 @@ async function main() {
   const act = (a: Action | string) => {
     sound.unlock();
     if (hud.dialogOpen) { if (a === 'interact' || a === 'jump') hud.dlgNext?.(); return; }
-    if (hud.panelOpen) { if (a === 'menu' || a === 'interact' || a === 'map' || a === 'quests') { hud.closePanel(); input.blocked = false; } return; }
+    if (hud.panelOpen) { if (a === 'menu' || a === 'interact' || a === 'map' || a === 'quests') { hud.closePanel(); } return; }
     if (busy) return;
     switch (a) {
       case 'interact': { const t = target(); t?.go(); break; }
@@ -270,7 +287,7 @@ async function main() {
       case 'jump': input.jumpHeld = true; setTimeout(() => { if (!input.keys.has('Space')) input.jumpHeld = false; }, player.hasGlider ? 1400 : 180); break;
       case 'car': {
         if (player.car) { player.exitCar(); break; }
-        const c = vehicles.nearest(player.c.x, player.c.z, 4.5); if (c) { player.enterCar(c); hud.toast('Fahren: W/S oder Joystick · F zum Aussteigen', '#ffffff'); }
+        const c = vehicles.nearest(player.c.x, player.c.z, 4.5, true); if (c) { player.enterCar(c); hud.toast('Fahren: W/S oder Joystick · F zum Aussteigen', '#ffffff'); }
         break;
       }
       case 'menu': openMenu('auftraege'); break;
@@ -281,13 +298,21 @@ async function main() {
     }
   };
   input.on(act); hud.onAction = act; hud.onSelect = c => { save.sel = c; hud.setWheel(save); sound.unlock(); };
+  // Vollbild + Querformat sperren (Handy); still ignorieren, wo der Browser es nicht erlaubt
+  function goFull() {
+    const d = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    (d.requestFullscreen?.() ?? Promise.resolve(d.webkitRequestFullscreen?.())).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
+  }
   function openMenu(tab: string) {
     input.blocked = true;
     hud.menu(tab, save, {
       wear, eat, track: id => { save.tracked = id; },
       setting: k => {
         if (k === 'sound') { sound.on = !sound.on; hud.toast(sound.on ? 'Ton an' : 'Ton aus'); }
-        if (k === 'tier') { const order: Tier[] = ['low', 'mid', 'high']; const n = order[(order.indexOf(tier) + 1) % 3]; saveTier(n); hud.toast(`Grafikstufe ${n} – lädt neu …`); setTimeout(() => location.reload(), 800); }
+        if (k === 'sens') { const v = input.sens < 0.8 ? 1 : input.sens < 1.2 ? 1.5 : 0.6; input.sens = v; localStorage.setItem('faarwen-sens', String(v)); hud.toast(`Empfindlichkeit: ${v < 0.8 ? 'niedrig' : v < 1.2 ? 'mittel' : 'hoch'}`); }
+        if (k === 'inv') { input.invertY = !input.invertY; localStorage.setItem('faarwen-inv', input.invertY ? '1' : '0'); hud.toast(input.invertY ? 'Blick umgekehrt' : 'Blick normal'); }
+        if (k === 'full') goFull();
+        if (k === 'tier') { const order = TIER_ORDER; const n = order[(order.indexOf(tier) + 1) % order.length]; saveTier(n); hud.toast(`Grafikstufe ${n} – lädt neu …`); setTimeout(() => location.reload(), 800); }
         if (k === 'time') save.time = (save.time + 0.125) % 1;
         if (k === 'reset') { if (confirm('Spielstand wirklich löschen?')) { resetSave(); location.reload(); } }
       },
@@ -335,7 +360,7 @@ async function main() {
   setLoad(95, 'Fast fertig …'); await scene.whenReadyAsync(); setLoad(100, 'Bereit!');
   hud.setWheel(save); hud.drawBase(save.restored);
   const loadEl = document.getElementById('load')!;
-  const begin = () => { loadEl.classList.add('gone'); loadEl.remove(); sound.unlock(); if (!save.intro) { save.intro = true; store(save); hud.toast('Sprich mit Ama am Brunnen (E)', '#ffffff', 5000); } };
+  const begin = () => { loadEl.classList.add('gone'); loadEl.remove(); sound.unlock(); if (input.touch && !STREAM && !q.has('auto')) goFull(); if (!save.intro) { save.intro = true; store(save); hud.toast(input.touch ? 'Sprich mit Ama am Brunnen – tippe den rosa Knopf' : 'Sprich mit Ama am Brunnen (E)', '#ffffff', 5000); } };
   if (STREAM || q.has('auto')) begin();
   else {
     loadEl.innerHTML = `<div class="logo"><span style="color:#ff4d5e">F</span><span style="color:#ff9a3c">a</span><span style="color:#ffd93b">a</span><span style="color:#4fd67a">r</span><span style="color:#3fa4ff">w</span><span style="color:#b06bff">e</span><span style="color:#ff6bd5">n</span></div>
@@ -356,8 +381,28 @@ async function main() {
   const tmpCam = new Vector3();
   (window as unknown as Record<string, unknown>).__faarwen = { player, save, vehicles, npcs, pickups, act, talk, hud, scene, engine, tier, quests: QUESTS, myCar, P };
 
+  // Bildraten-Obergrenze: 120-Hz-Handys rufen doppelt so oft auf – jedes zu frühe Bild wird übersprungen
+  hud.onClose = () => { input.blocked = false; };
+  hud.onJump = d => { sound.unlock(); input.jumpHeld = d; };
+  player.onLand = v => { buzz(v > 10 ? 30 : 12); if (v > 10) shake = Math.max(shake, 0.12); };
+  vehicles.onBump = v => { sound.bump(v); buzz(Math.min(80, 20 + v * 3)); shake = Math.max(shake, Math.min(0.5, v / 40)); };
+  resumeQuests();
+  let frameNo = 0;
+  // ?diag: Messanzeige für echte Geräte (Bildrate, Bildzeit, Zeichenaufrufe, Dreiecke, Auflösung)
+  if (q.has('diag')) {
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:20;background:#000a;color:#7f7;font:12px monospace;padding:3px 8px;border-radius:6px;pointer-events:none;white-space:pre';
+    document.body.appendChild(d); let worst = 0, last = performance.now();
+    scene.onAfterRenderObservable.add(() => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; });
+    setInterval(() => {
+      let tris = 0; const am = scene.getActiveMeshes(); for (let i = 0; i < am.length; i++) { const m = am.data[i]; tris += m.getTotalIndices() / 3 * Math.max(1, (m as Mesh).thinInstanceCount || 1); }
+      d.textContent = `${tier} · ${engine.getFps().toFixed(0)} FPS · max ${worst.toFixed(0)} ms · ${am.length} Netze · ${(tris / 1000).toFixed(0)}k Dreiecke · ${res.scale.toFixed(2)}× · ${engine.getRenderWidth()}×${engine.getRenderHeight()}`; worst = 0;
+    }, 1000);
+  }
+  const minFrame = pre.fps && !STREAM ? 1000 / pre.fps - 2 : 0; let lastT = performance.now();
   engine.runRenderLoop(() => {
-    const dt = Math.min(0.05, engine.getDeltaTime() / 1000); clock += dt;
+    const now = performance.now();
+    if (minFrame && now - lastT < minFrame) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; clock += dt;
     res.tick(dt);
     // Tageszeit (1 Spieltag = 16 Minuten)
     save.time = (save.time + dt / 960) % 1; setTimeOfDay(look, save.time); look.time = clock;
@@ -366,6 +411,9 @@ async function main() {
     DISTRICTS.forEach((d, i) => { const t = satTarget(d.id); satCur[d.id] += Math.sign(t - satCur[d.id]) * Math.min(Math.abs(t - satCur[d.id]), dt * 0.35); look.dist[i].w = satCur[d.id]; });
     if (!busy) player.update(dt, input, vehicles, clock);
     else player.update(dt, { ...input, move: () => ({ x: 0, y: 0, sprint: false }), look: input.look, zoom: 0, jumpHeld: false } as unknown as Input, vehicles, clock);
+    // Wackeln und Bildwinkel-Stoß nach der Kamera-Nachführung anwenden
+    if (shake > 0) { shake = Math.max(0, shake - dt); const k = shake * 0.6; player.cam.position.x += Math.sin(clock * 71) * k; player.cam.position.y += Math.sin(clock * 53 + 1) * k; }
+    if (fovKick > 0.001 || player.cam.fov !== baseFov) { fovKick *= Math.max(0, 1 - dt * 5); player.cam.fov = baseFov + fovKick + (player.car ? Math.min(0.12, Math.abs(player.car.speed) / 200) : 0); }
     tmpCam.copyFrom(player.cam.position); look.apply(tmpCam);
     const px = player.c.x, pz = player.c.z;
     // Energie lädt sich langsam auf, in bunten Vierteln schneller
@@ -400,6 +448,8 @@ async function main() {
     }
     const g = goal(); if (g) { mapMarks.push({ x: g.x, z: g.z, col: g.col, big: true }); if (!marks.some(m => Math.hypot(m.x - g.x, m.z - g.z) < 2)) marks.push({ x: g.x, y: groundAt(g.x, g.z) + 3.2, z: g.z, col: g.col }); }
     pickups.update(clock, px, pz, pre.view * 0.6, marks);
+    // Feine Details nur in der Nähe zeichnen (alle 8 Bilder prüfen reicht)
+    if ((frameNo++ & 7) === 0) { const cp = player.cam.position, near = pre.detail; for (const m of world.detail) { const c = m.getBoundingInfo().boundingSphere.centerWorld; m.isVisible = Math.hypot(c.x - cp.x, c.z - cp.z) < near + 45; } }
     ring.update(dt);
     world.prism.rotation.y = clock * 0.6; world.prism.position.y = heightAt(P.hub.x, P.hub.z) + 9 + Math.sin(clock) * 0.3;
     for (const f of world.animate) f(clock, dt);

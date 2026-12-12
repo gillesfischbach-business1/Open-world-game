@@ -27,7 +27,7 @@ export function occupied(x: number, z: number, r: number): boolean {
   let hit = false;
   cellsFor(x, z, r, k => {
     const s = grid.get(k); if (!s || hit) return;
-    for (const b of s.b) { if (Math.hypot(x - b.x, z - b.z) < r + Math.max(b.hx, b.hz)) { hit = true; return; } }
+    for (const b of s.b) { if (Math.hypot(x - b.x, z - b.z) < r + Math.hypot(b.hx, b.hz)) { hit = true; return; } }
     for (const c of s.c) if (Math.hypot(x - c.x, z - c.z) < r + c.r) { hit = true; return; }
   });
   return hit;

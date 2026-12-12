@@ -38,7 +38,7 @@ export const RIVER_W = 16;
 export interface Road { pts: [number, number][]; w: number; kind: 'haupt' | 'gasse' | 'bruecke' }
 export const ROADS: Road[] = [
   // Ring über das Plateau: Souk – Platz – Qasr
-  { kind: 'haupt', w: 9, pts: [[150, -250], [190, -190], [175, -110], [140, -50], [130, 0], [140, 60], [175, 120], [200, 190], [185, 260]] },
+  { kind: 'haupt', w: 9, pts: [[150, -250], [190, -190], [175, -110], [140, -50], [146, -20], [154, 0], [146, 20], [140, 60], [175, 120], [200, 190], [185, 260]] },
   // Rampe Süd: Plateau ↓ Tal
   { kind: 'haupt', w: 9, pts: [[140, -50], [100, -95], [55, -120], [10, -140]] },
   // Rampe Nord: Qasr ↓ Campus
@@ -49,7 +49,7 @@ export const ROADS: Road[] = [
   { kind: 'haupt', w: 8, pts: [[-80, 280], [-150, 220], [-215, 150], [-235, 60], [-225, -40], [-200, -120], [-170, -200], [-110, -215], [-50, -175], [10, -140]] },
   // Hohe Brücke vom Platz nach Westen
   { kind: 'bruecke', w: 10, pts: [[66, 30], [-95, 30]] },
-  { kind: 'haupt', w: 8, pts: [[130, 0], [100, 20], [66, 30]] },
+  { kind: 'haupt', w: 8, pts: [[107, 8], [90, 22], [66, 30]] },
   { kind: 'haupt', w: 8, pts: [[-95, 30], [-160, 45], [-235, 60]] },
   // Steinbrücke im Grund
   { kind: 'gasse', w: 6, pts: [[30, -20], [-15, -30], [-60, -35], [-110, -40], [-225, -40]] },

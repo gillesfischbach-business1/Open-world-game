@@ -31,7 +31,7 @@ ein eigenes kleines Auto, ein Schirm zum Gleiten, Tag und Nacht, Riesenrad, Wind
 | Farbpuls | Q | Knopf **PULS** |
 | Farbe wählen | 1–6 oder R | Farbrad unten |
 | Auto ein/aus | F | Auto-Knopf |
-| Springen / Gleiten | Leertaste (halten) | Sprung-Knopf |
+| Springen / Gleiten | Leertaste (halten) | Sprung-Knopf (halten = gleiten mit Schirm) |
 | Menü / Karte | Tab / M | ☰ |
 
 ## Starten (für Entwickler)
@@ -44,15 +44,19 @@ npm run build      # fertige Dateien in dist/
 npm test           # automatischer Spieltest (nach build)
 ```
 
-Nützliche Zusätze an der Adresse: `?neu` (neuer Spielstand), `?q=low|mid|high|ultra` (Grafikstufe),
-`?bunt` (alle Viertel schon farbig, zum Anschauen), `?stream` (Cloud-Modus).
+Nützliche Zusätze an der Adresse: `?neu` (neuer Spielstand), `?q=low|mid|s20|high|ultra` (Grafikstufe),
+`?bunt` (alle Viertel schon farbig, zum Anschauen), `?diag` (Messanzeige: Bildrate, Dreiecke, Auflösung), `?stream` (Cloud-Modus).
+
+In den Optionen (☰ → Optionen) lassen sich Wisch-Empfindlichkeit, Blickumkehr, Vollbild und Grafikstufe einstellen.
 
 ## Technik in Kürze
 
 - **Babylon.js 9** (nur die nötigen Teile → 330 KB komprimiert), TypeScript, Vite.
 - **Keine fremden Grafiken:** Alles (Häuser, Figuren, Autos) wird beim Start aus Code gebaut → keine Lizenzfragen, schnelles Laden.
-- **Eigener Anime-Shader:** harte Licht-Stufen, Randlicht, Augen direkt im Shader, Farbsättigung pro Viertel.
-- **Für Handys gebaut:** Wenige Zeichenaufrufe (alle Figuren zusammen ~10), automatische Grafikstufe, dynamische Auflösung.
+- **Eigener Anime-Shader:** zwei harte Licht-Stufen mit farbigen Schatten je Tageszeit, Randlicht, Farbabstimmung direkt im Shader, Farbsättigung pro Viertel.
+- **Gemalte Texturen ohne Bilddateien:** 16 Materialien (Putz, Sandstein, Ziegel, Schiefer, Holz, Pflaster, Fliesen, Gras …) werden beim Start berechnet (`src/render/textures.ts`).
+- **Für Handys gebaut:** Welt in Kacheln (nur das Sichtfeld wird gezeichnet), Feindetails nur in der Nähe, automatische Grafikstufe, Auflösung in festen Stufen.
+- **Galaxy S20 FE:** eigene Stufe `s20` (wird automatisch erkannt): 0,85 Megapixel mit 4× Kantenglättung, 60-Bilder-Grenze, keine Nachbearbeitung.
 - **Cloud-Modus:** siehe [CLOUD.md](CLOUD.md).
 
 ## Ordner

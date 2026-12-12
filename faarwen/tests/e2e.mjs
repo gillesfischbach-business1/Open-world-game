@@ -39,7 +39,7 @@ try {
   check('Prolog startet bei Ama', (await quest('prolog'))?.step === 1, JSON.stringify(await quest('prolog')));
 
   // 2) Blauen Tropfen hinter dem Brunnen einsammeln
-  await tp(152, 22); await p.waitForTimeout(2500);
+  { const d = await p.evaluate(() => { const x = window.__faarwen.pickups.list.find(q => q.tag === 'start-tropfen'); return x ? [x.x, x.z] : [124, 19]; }); await tp(d[0], d[1]); } await p.waitForTimeout(2500);
   check('Blauer Tropfen eingesammelt', (await p.evaluate(() => window.__faarwen.save.unlocked)).includes('blau'));
   check('Prolog Schritt 3', (await quest('prolog'))?.step === 2);
 
