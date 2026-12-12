@@ -61,7 +61,8 @@ export class CopsOnFoot {
     if (this.ready && heat >= COPS.minHeat && onFoot && this.list.length + 2 <= COPS.max)
       for (const car of this.traffic.police) {
         if (car.kind !== 'police' || this.dropped.has(car) || car.root.isDisposed() || Vector3.Distance(car.pos, player) > COPS.exitDist) continue;
-        car.stalled = 1e6; car.speed *= 0.3; this.dropped.add(car); // wartet (1e6); Wracks haben 1e9 und bleiben stehen this.spawn(car, 1); this.spawn(car, -1); break;
+        car.stalled = 1e6; car.speed *= 0.3; this.dropped.add(car); // wartet (1e6); Wracks haben 1e9 und bleiben stehen
+        this.spawn(car, 1); this.spawn(car, -1); break;
       }
     this.list.forEach((c, i) => {
       // jeder Polizist kommt aus einer anderen Richtung (nicht übereinander)
