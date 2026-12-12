@@ -10,6 +10,8 @@ export class Input {
   sprint = false;
   private keys = new Set<string>();
   private pressedNow = new Set<Action>();
+  /** gehaltene Knöpfe am Handy (ZAP aufladen, Sprung halten) */ private touchHeld = new Set<Action>();
+  private actBtn: HTMLButtonElement | null = null; private hintText = '';
   readonly isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   private joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
 
@@ -46,8 +48,13 @@ export class Input {
     this.canvas.addEventListener('touchend', (e) => { for (const t of Array.from(e.changedTouches)) if (t.identifier === camId) camId = -1; });
     // Knöpfe
     const btns = document.createElement('div'); btns.className = 'btns';
-    const mk = (label: string, a: Action, cls = '') => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('touchstart', (e) => { e.preventDefault(); if (a === 'sprint') this.sprint = !this.sprint; else this.pressedNow.add(a); }, { passive: false }); btns.append(b); };
-    mk('ZAP', 'zap'); mk('E', 'act'); mk('LAAF', 'sprint'); mk('SPRANG', 'jump', 'main');
+    const mk = (label: string, a: Action, cls = '') => {
+      const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); if (a === 'sprint') { this.sprint = !this.sprint; b.classList.toggle('on', this.sprint); } else { this.pressedNow.add(a); this.touchHeld.add(a); } }, { passive: false });
+      const up = () => this.touchHeld.delete(a); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+      btns.append(b); return b;
+    };
+    mk('ZAP', 'zap', 'zap'); this.actBtn = mk('E', 'act', 'act'); mk('LAAF', 'sprint'); mk('SPRANG', 'jump', 'main');
     hud.append(btns);
   }
 
@@ -65,6 +72,17 @@ export class Input {
     if (!this.isTouch) this.sprint = k.has('ShiftLeft') || k.has('ShiftRight');
   }
   pressed(a: Action) { return this.pressedNow.has(a); }
+  /** Knopf/Taste gerade gehalten (Sprung: Leertaste/SPRANG, Blitz: Q/ZAP) */
+  held(a: Action) {
+    if (this.touchHeld.has(a)) return true;
+    const k = this.keys; return a === 'jump' ? k.has('Space') : a === 'zap' ? k.has('KeyQ') : a === 'act' ? k.has('KeyE') : false;
+  }
+  /** Handy: Hinweis direkt am E-Knopf (leuchtet, Beschriftung darüber); leer = aus. true = wird dort angezeigt */
+  hint(text: string) {
+    const b = this.actBtn; if (!b) return false;
+    if (text !== this.hintText) { this.hintText = text; b.classList.toggle('hint', !!text); b.dataset.hint = text.replace(/^E\s*·\s*/, ''); }
+    return true;
+  }
   /** am Ende des Bildes */
   endFrame() { this.pressedNow.clear(); this.look.x = this.look.y = 0; }
 }

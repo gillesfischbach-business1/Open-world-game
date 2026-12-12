@@ -34,7 +34,7 @@ body:not(.touch) .btns, body:not(.touch) .joy { display: none; }
 .mission b { display: block; font-size: 15px; color: var(--accent); }
 .mission i, .bubble i, .toast i, .talk i { display: block; font-style: normal; opacity: .65; font-size: .86em; }
 .mission .pr { margin-top: 4px; font-weight: 700; }
-.prompt { position: absolute; left: 50%; bottom: calc(26% + var(--safe-b)); transform: translateX(-50%); background: rgba(255,207,58,.94); color: var(--ink); font: 700 14px system-ui; padding: 7px 14px; border-radius: 99px; display: none; white-space: nowrap; }
+.prompt { position: absolute; left: 50%; bottom: calc(52px + var(--safe-b)); transform: translateX(-50%); background: rgb(255,207,58); color: var(--ink); font: 700 14px system-ui; padding: 7px 14px; border-radius: 99px; display: none; white-space: nowrap; box-shadow: 0 0 0 2px rgba(14,17,22,.85), 0 3px 10px rgba(0,0,0,.5); }
 .toasts { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(90vw, 460px); }
 .toast { background: var(--glass); padding: 8px 14px; border-radius: 8px; text-align: center; font-size: 14px; transition: opacity .5s, transform .5s; }
 .toast.big { font-size: 20px; border: 2px solid var(--accent); }
@@ -59,3 +59,34 @@ body:not(.touch) .btns, body:not(.touch) .joy { display: none; }
 .bench table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
 .bench td, .bench th { padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.12); text-align: left; }
 .bench td:not(:first-child), .bench th:not(:first-child) { text-align: right; width: 56px; }
+
+/* ---- Spielgefühl & Kampf (AAA-BELVAL-01) ---- */
+/* Handy: Hinweis sitzt am E-Knopf (früher mittig über dem Kennzeichen des eigenen Autos → blaue „Splitter“ daneben) */
+body.touch .prompt { display: none !important; }
+.btns button { position: relative; }
+.btns button.on { background: rgba(127,215,255,.35); border-color: #9be3ff; }
+.btns button.zap { background: rgba(60,120,255,.45); border-color: #bfe6ff; box-shadow: 0 0 12px rgba(120,190,255,.6); }
+.btns button.hint { background: rgb(255,207,58); color: var(--ink); border-color: #fff; box-shadow: 0 0 0 3px rgba(255,207,58,.45), 0 0 18px rgba(255,207,58,.8); animation: hintpulse 1s ease-in-out infinite alternate; }
+.btns button.hint::after { content: attr(data-hint); position: absolute; right: 0; bottom: calc(100% + 8px); background: rgb(255,207,58); color: var(--ink); font: 700 13px system-ui; padding: 5px 10px; border-radius: 99px; white-space: nowrap; box-shadow: 0 0 0 2px rgba(14,17,22,.85); pointer-events: none; }
+@keyframes hintpulse { to { box-shadow: 0 0 0 6px rgba(255,207,58,.25), 0 0 24px rgba(255,207,58,.9); } }
+.vit { display: flex; flex-direction: column; gap: 5px; background: var(--glass); padding: 6px 8px; border-radius: 8px; }
+.vbar { display: flex; align-items: center; gap: 6px; }
+.vbar b { width: 14px; text-align: center; font-size: 14px; line-height: 1; }
+.vbar.hp b { color: #ff5a5a; } .vbar.en b { color: #9be3ff; }
+.vbar span { position: relative; width: 112px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
+.vbar span i { position: absolute; left: 0; top: 0; bottom: 0; display: block; transition: width .12s; }
+.vbar.hp span i { background: linear-gradient(90deg, #ff4d4d, #ffb03a 60%, #7dff6a); }
+.vbar.en span i { background: linear-gradient(90deg, #3f8cff, #9be3ff); box-shadow: 0 0 8px #9be3ff; }
+/* Striche alle 20 % = Kosten eines einfachen Blitzes */
+.vbar.en span::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), rgba(14,17,22,.75) calc(20% - 1px) 20%); }
+.vbar.en span u { position: absolute; top: 0; bottom: 0; display: none; background: #fff; box-shadow: 0 0 10px #fff; animation: costblink .25s infinite alternate; }
+@keyframes costblink { to { opacity: .55; } }
+.vit.low .vbar.hp span { animation: lowhp .5s infinite alternate; } @keyframes lowhp { to { background: rgba(255,60,60,.45); } }
+.vit.empty .vbar.en b { opacity: .35; }
+.vit.charging .vbar.en b { color: #fff; text-shadow: 0 0 8px #9be3ff; }
+.blitzflash { position: absolute; inset: 0; opacity: 0; background: #dbe8ff; mix-blend-mode: screen; }
+.hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(220,20,20,.7) 100%); }
+.koscreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(5,6,10,.85); opacity: 0; transition: opacity .8s; }
+.koscreen.on { opacity: 1; }
+.koscreen b { font: 900 64px system-ui; color: var(--accent); text-shadow: 0 0 20px rgba(255,207,58,.6); }
+.koscreen i { font-style: normal; opacity: .75; margin-top: 8px; }

@@ -15,6 +15,7 @@ export class Bletz {
   private body: TransformNode; private head: TransformNode; private legs: TransformNode[] = []; private tail: TransformNode[] = [];
   private maneMat: PBRMaterial; private bulbMat: StandardMaterial; private light: PointLight | null = null;
   private phase = 0; private t = 0; private flashT = 0; private air = 0;
+  /** Stauchung/Streckung (Landung, Absprung) als gedämpfte Feder, Umfallen, Aufladen */ private sq = 0; private sqV = 0; private fall = 0; private spin = 0;
 
   constructor(private scene: Scene, withLight: boolean) {
     const fur = this.pbr('fell', new Color3(0.78, 0.42, 0.1), 0.8);
@@ -98,10 +99,21 @@ export class Bletz {
 
   /** Blitz-Aufladung sichtbar machen (z. B. beim ZAP) */
   flash() { this.flashT = 0.6; }
+  /** Landung: Stärke 0..1 → Stauchung */
+  land(k: number) { this.sqV -= 3 + k * 9; }
+  /** Absprung: Streckung; Doppelsprung = Salto */
+  jump(double = false) { this.sqV += 4; if (double) { this.spin = Math.PI * 2; this.flashT = 0.5; } }
 
-  /** Bewegung pro Bild: speed in m/s, grounded = steht auf dem Boden */
-  animate(dt: number, speed: number, grounded: boolean) {
+  /** Bewegung pro Bild: speed in m/s, grounded = steht auf dem Boden; extra: Fallgeschwindigkeit, umgeworfen, Aufladung */
+  animate(dt: number, speed: number, grounded: boolean, extra: { vy?: number; down?: number; charge?: number; netted?: boolean } = {}) {
     this.t += dt; this.flashT = Math.max(0, this.flashT - dt);
+    // Feder für Stauchung (dt-unabhängig in kleinen Schritten)
+    for (let h = dt; h > 0; h -= 1 / 120) { const s = Math.min(h, 1 / 120); this.sqV += (-this.sq * 260 - this.sqV * 16) * s; this.sq += this.sqV * s; }
+    const st = Math.max(-0.4, Math.min(0.35, this.sq + (grounded ? 0 : Math.max(-0.12, Math.min(0.12, (extra.vy ?? 0) * 0.012)))));
+    this.body.scaling.set(1 - st * 0.5, 1 + st, 1 - st * 0.5);
+    this.fall += ((extra.down ?? 0) - this.fall) * (1 - Math.exp(-dt * 9));
+    if (this.spin > 0) this.spin = Math.max(0, this.spin - dt * 14);
+    const ch = extra.charge ?? 0;
     this.air += ((grounded ? 0 : 1) - this.air) * Math.min(1, dt * 10);
     const move = Math.min(1, speed / 1.5), run = Math.max(0, Math.min(1, (speed - 4.5) / 3));
     this.phase += dt * (speed * 2.6 + 0.001);
@@ -112,17 +124,20 @@ export class Bletz {
     // Körper wippt, beim Rennen nach vorn geneigt; im Stand atmet er
     const breathe = Math.sin(this.t * 2.2) * 0.012 * (1 - move);
     this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.045 * move + breathe;
-    this.body.rotation.x = run * 0.12 - this.air * 0.15 + Math.sin(this.phase * 2) * 0.03 * move;
+    this.body.rotation.x = run * 0.12 - this.air * 0.15 + Math.sin(this.phase * 2) * 0.03 * move - this.spin + ch * 0.12 + Math.sin(this.t * 40) * 0.02 * ch;
+    this.body.rotation.z = this.fall * 1.45; this.body.position.x = this.fall * 0.35;
+    // Salto um die Körpermitte (0,6 m über den Pfoten) statt um die Füße
+    if (this.spin > 0) { const th = -this.spin; this.body.position.y += 0.6 - 0.6 * Math.cos(th); this.body.position.z = -0.6 * Math.sin(th); } else this.body.position.z = 0;
     this.head.rotation.x = -run * 0.1 + Math.sin(this.phase * 2) * 0.04 * move + Math.sin(this.t * 0.7) * 0.03 * (1 - move);
     this.head.rotation.y = Math.sin(this.t * 0.45) * 0.25 * (1 - move);
     // Schwanz schwingt
     this.tail[0].rotation.z = Math.sin(this.t * 2.4 + this.phase * 0.5) * (0.25 + 0.2 * move);
     this.tail[1].rotation.x = 0.6 + Math.sin(this.t * 3.1) * 0.15; this.tail[2].rotation.x = 0.6 + Math.sin(this.t * 3.7 + 1) * 0.2 - run * 0.3;
     // Mähne knistert (flackerndes Leuchten), Glühbirne pulsiert
-    const crackle = 0.45 + 0.25 * Math.sin(this.t * 13) * Math.sin(this.t * 7.3) + (Math.random() < 0.04 ? 0.5 : 0) + this.flashT * 2.5;
+    const crackle = 0.45 + 0.25 * Math.sin(this.t * 13) * Math.sin(this.t * 7.3) + (Math.random() < 0.04 ? 0.5 : 0) + this.flashT * 2.5 + ch * (1.5 + Math.random() * 2);
     this.maneMat.emissiveIntensity = crackle;
     const glow = 0.85 + 0.15 * Math.sin(this.t * 3) + this.flashT * 1.5; this.bulbMat.emissiveColor.set(glow, glow * 0.96, glow * 0.7);
-    if (this.light) this.light.intensity = 0.6 + this.flashT * 4;
+    if (this.light) this.light.intensity = 0.6 + this.flashT * 4 + ch * 3;
   }
   setEnabled(v: boolean) { this.root.setEnabled(v); if (this.light) this.light.setEnabled(v); }
 }

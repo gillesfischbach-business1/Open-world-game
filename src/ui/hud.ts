@@ -11,12 +11,19 @@ export class Hud {
   private clock: HTMLElement; private dbg: HTMLElement; private stars: HTMLElement; private charge: HTMLElement; private mission: HTMLElement;
   private prompt: HTMLElement; private toasts: HTMLElement; private speedo: HTMLElement; private map: HTMLCanvasElement; private mctx: CanvasRenderingContext2D;
   private talk: HTMLElement; private acc = 0; private mapAcc = 0;
+  private hpEl: HTMLElement; private costEl: HTMLElement; private vit: HTMLElement; private flashEl: HTMLElement; private hurtEl: HTMLElement; private koEl: HTMLElement;
+  private flashA = 0; private hurtA = 0; private last = '';
   /** Antworten des offenen Gesprächs (für die Zifferntasten 1–5) */ private talkKeys: string[] = []; private talkPick: ((k: string) => void) | null = null;
   constructor(root: HTMLElement, private backend: string, private quality: string, private net: Network, private perf?: PerfManager) {
     const top = document.createElement('div'); top.className = 'top';
-    top.innerHTML = '<div class="col"><div class="pill" id="uhr">10:30</div><div class="stars" id="stars"></div><div class="charge"><i id="charge"></i></div></div><canvas class="map" width="150" height="150"></canvas>';
+    top.innerHTML = '<div class="col"><div class="pill" id="uhr">10:30</div><div class="stars" id="stars"></div>' +
+      // Lebensenergie (Herz) und Blitz-Energie (Blitz): Striche = Kosten eines Blitzes, heller Teil = was das Aufladen verbraucht
+      '<div class="vit"><div class="vbar hp"><b>♥</b><span><i id="hp"></i></span></div><div class="vbar en"><b>ϟ</b><span><i id="charge"></i><u id="cost"></u></span></div></div></div>' +
+      '<canvas class="map" width="150" height="150"></canvas>';
     root.append(top);
     this.clock = top.querySelector('#uhr')!; this.stars = top.querySelector('#stars')!; this.charge = top.querySelector('#charge')!;
+    this.hpEl = top.querySelector('#hp')!; this.costEl = top.querySelector('#cost')!; this.vit = top.querySelector('.vit')!;
+    this.flashEl = el(root, 'blitzflash'); this.hurtEl = el(root, 'hurt'); this.koEl = el(root, 'koscreen');
     this.map = top.querySelector('canvas')!; this.mctx = this.map.getContext('2d')!;
     this.mission = el(root, 'mission'); this.prompt = el(root, 'prompt'); this.toasts = el(root, 'toasts'); this.speedo = el(root, 'speedo'); this.talk = el(root, 'talk');
     this.dbg = el(root, 'dbg' + (new URLSearchParams(location.search).has('debug') ? ' on' : ''));
@@ -35,6 +42,26 @@ export class Hud {
     const t = document.createElement('div'); t.className = 'toast' + (big ? ' big' : ''); t.innerHTML = `<b>${esc(l[0])}</b><i>${esc(l[1])}</i>`;
     this.toasts.append(t); setTimeout(() => t.classList.add('out'), big ? 3800 : 2600); setTimeout(() => t.remove(), big ? 4400 : 3200);
   }
+  /**
+   * Lebens- und Blitz-Energie jedes Bild (nur bei Änderung ins DOM). chargeLvl ≥ 0: Blitz wird aufgeladen,
+   * cost = Energie, die der Blitz jetzt kosten würde (heller Teil am Ende des Balkens).
+   */
+  vitals(dt: number, hp: number, energy: number, chargeLvl: number, cost: number, minCost: number) {
+    this.flashA = Math.max(0, this.flashA - dt * 3.2); this.hurtA = Math.max(0, this.hurtA - dt * 1.4);
+    const key = `${Math.round(hp)}|${Math.round(energy)}|${chargeLvl >= 0 ? Math.round(cost) : -1}|${this.flashA.toFixed(2)}|${this.hurtA.toFixed(2)}`;
+    if (key === this.last) return; this.last = key;
+    this.hpEl.style.width = Math.round(hp) + '%'; this.charge.style.width = Math.round(energy) + '%';
+    this.vit.classList.toggle('low', hp < 30); this.vit.classList.toggle('empty', energy < minCost); this.vit.classList.toggle('charging', chargeLvl >= 0);
+    if (chargeLvl >= 0) { const c = Math.min(energy, cost); this.costEl.style.display = 'block'; this.costEl.style.left = Math.round(energy - c) + '%'; this.costEl.style.width = Math.round(c) + '%'; }
+    else this.costEl.style.display = 'none';
+    this.flashEl.style.opacity = String(Math.min(0.5, this.flashA)); this.hurtEl.style.opacity = String(Math.min(1, this.hurtA));
+  }
+  /** Bildschirm kurz aufhellen (Blitz, Explosion) */
+  flash(a: number, color = '#dbe8ff') { this.flashA = Math.max(this.flashA, a); this.flashEl.style.background = color; }
+  /** Treffer an Blëtz: rote Ränder */
+  hurt(a: number) { this.hurtA = Math.min(1, this.hurtA + 0.35 + a * 0.6); }
+  /** K.o.-Bild (abdunkeln, Text) */
+  ko(on: boolean) { this.koEl.classList.toggle('on', on); if (on) this.koEl.innerHTML = '<b>K.O.</b><i>Blëtz gesäit Stären … · Blëtz sieht Sterne …</i>'; }
   setPrompt(s: string) { if (this.prompt.textContent !== s) { this.prompt.textContent = s; this.prompt.style.display = s ? 'block' : 'none'; } }
 
   // ---------- Gespräch ----------
@@ -59,7 +86,6 @@ export class Hud {
     const h = Math.floor(s.hour), m = Math.floor((s.hour - h) * 60);
     this.clock.textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
     this.stars.innerHTML = s.heat > 0 ? '★'.repeat(s.heat) + '<span>' + '★'.repeat(5 - s.heat) + '</span>' : '';
-    this.charge.style.width = Math.round(s.charge) + '%';
     this.speedo.style.display = s.speed === null ? 'none' : 'block'; if (s.speed !== null) this.speedo.textContent = Math.round(Math.abs(s.speed) * 3.6) + ' km/h';
     const mv = s.mission;
     if (mv) {

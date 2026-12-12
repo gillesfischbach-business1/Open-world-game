@@ -30,6 +30,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export class Person {
   state: State = 'walk'; t = 0; speed = 1.3; yaw = 0; pos = new Vector3(); met = 0; shocked = 0; bark = 0; mood = 0;
   partner: Person | null = null; fleeFrom = new Vector3(); seat: Seat | null = null; tilt = 0;
+  /** weggeschleudert (Donnerblitz, Explosion): Fluggeschwindigkeit, Bodenhöhe, Drehung (rad/s) */ fly: Vector3 | null = null; flyY = 0; flySpin = 0; flown = 0;
   /** Kopfdrehung (Bogenmaß, relativ zum Körper), Blickziel, seitliches Ausweichen (m) */ look = 0; lookAt: Vector3 | null = null; off = 0; offWant = 0; react = 0; joined = false; private cur: Clip | '' = ''; gait: Clip = 'walk'; idleClip: Clip = 'idle'; prop: Mesh | null = null; hasDog = false;
   /** feste Zufallszahl 0..1 (Tagesablauf), ursprüngliche Gangart/Tempo/Rolle (werden nach Flucht und Tagesablauf wiederhergestellt) */
   u = 0; baseGait: Clip = 'walk'; baseSpeed = 1.3; baseRole = ''; mode: Mode = 'normal';
@@ -61,7 +62,7 @@ export class Person {
     if (this.seat) { this.seat.taken = false; this.seat = null; }
     this.prop?.setEnabled(false);
     this.state = 'walk'; this.t = 0; this.off = this.offWant = 0; this.partner = null; this.joined = false; this.lookAt = null;
-    this.react = 0; this.tilt = 0; this.look = 0; this.calling = false; this.avoid = 0; this.sitT = Infinity; this.chatId = 0;
+    this.react = 0; this.tilt = 0; this.fly = null; this.flown = 0; this.look = 0; this.calling = false; this.avoid = 0; this.sitT = Infinity; this.chatId = 0;
     this.gait = this.baseGait; this.speed = this.baseSpeed;
   }
 }
@@ -289,6 +290,19 @@ export class People {
     p.state = 'down'; p.t = 4 + this.r() * 2; p.shocked++; p.calling = false; p.play('idle', true, 0.3);
     this.bubbles.say(p, this.dlg.line(p.shocked > 1 ? 'reshock' : 'shock', p.who, 12), () => p.head(), 3.5);
     this.scare(from, 22, p); this.onKnock?.(p);
+  }
+  /**
+   * Donnerblitz/Explosion (Team Spielgefühl): umwerfen und comichaft wegschleudern (kein Blut). power 0..1,6;
+   * witnesses = Zeugen rufen die Polizei. Flugweite wird vor Wänden gekürzt.
+   */
+  blast(p: Person, from: Vector3, power: number, push = 7, lift = 6, witnesses = true) {
+    this.knock(p, from); if (witnesses) this.witnesses(p, from);
+    const d = p.pos.subtract(from); d.y = 0; if (d.lengthSquared() < 1e-4) d.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)); d.normalize();
+    let vh = push * (0.6 + power * 0.6); const vy = lift * (0.6 + power * 0.5), tFly = 2 * vy / 20;
+    const hit = this.rays.cast(p.pos.add(new Vector3(0, 1, 0)), d, vh * tFly + 0.6);
+    if (hit) vh = Math.max(0, (hit.distance - 0.6) / tFly);
+    p.fly = new Vector3(d.x * vh, vy, d.z * vh); p.flyY = p.pos.y; p.flySpin = (this.r() - 0.5) * 14; p.flown = 0;
+    p.yaw = Math.atan2(-d.x, -d.z); p.t = Math.max(p.t, 4.5); p.tilt = 0.3;
   }
   scare(from: Vector3, radius: number, except?: Person) {
     for (const q of this.list) {
@@ -579,12 +593,23 @@ export class People {
           if (p.t <= 0) { p.state = 'walk'; p.t = 4; this.applyGait(p); } // ursprüngliche Gangart, Tempo und Animationstempo
           break;
         case 'down':
-          p.tilt = Math.min(1, p.tilt + dt * 3.5);
+          if (p.fly) { // Flug: Durchschnittsgeschwindigkeit je Schritt (gleiche Bahn bei 20 und 60 Bildern/s)
+            const v0 = p.fly.y; p.fly.y -= 20 * dt; p.pos.addInPlaceFromFloats(p.fly.x * dt, (v0 + p.fly.y) / 2 * dt, p.fly.z * dt);
+            p.flown += Math.hypot(p.fly.x, p.fly.z) * dt; p.yaw += p.flySpin * dt; p.tilt = Math.min(1, p.tilt + dt * 5); p.t = Math.max(p.t, 2);
+            if (p.pos.y <= p.flyY && p.fly.y < 0) { p.pos.y = p.flyY; if (p.fly.y < -5) { p.fly.y *= -0.3; p.fly.x *= 0.45; p.fly.z *= 0.45; p.flySpin *= 0.3; } else p.fly = null; }
+          } else p.tilt = Math.min(1, p.tilt + dt * 3.5);
           if (p.t <= 0) { p.state = 'up'; p.t = 3; }
           break;
         case 'up':
           p.tilt = Math.max(0, p.tilt - dt * 2); p.play('shake'); p.mood = -1;
-          if (p.t <= 0) { p.state = 'walk'; p.t = 4; p.tilt = 0; }
+          if (p.t <= 0) {
+            p.tilt = 0; p.t = 4; p.state = 'walk';
+            if (p.flown > 0.5) { // weggeschleudert: nächsten Weg suchen und hinlaufen (kein Sprung zurück)
+              const at = this.net.pick(p.pos.x, p.pos.z, 0, 14, this.r, q => q.walk);
+              if (at) { p.path = at[0]; p.s = at[1]; p.side = this.sideFor(at[0]); p.off = p.offWant = 0; }
+              p.flown = 0; p.state = 'fromSeat';
+            }
+          }
           break;
       }
       if (p.prop && p.state !== 'coffee' && p.state !== 'paper' && p.prop.isEnabled()) p.prop.setEnabled(false);
