@@ -51,9 +51,17 @@ export class Player {
     pushOut(p, 0.35, c.y);
     for (const car of vehicles.cars) { for (const o of [-1.1, 1.1]) { const cx = car.x + Math.sin(car.yaw) * o, cz = car.z + Math.cos(car.yaw) * o, d = Math.hypot(p.x - cx, p.z - cz); if (d < 1.3 && d > 0.01 && Math.abs(car.y - c.y) < 2) { p.x = cx + (p.x - cx) / d * 1.3; p.z = cz + (p.z - cz) / d * 1.3; } } }
     p.x = Math.max(-WORLD + 3, Math.min(WORLD - 3, p.x)); p.z = Math.max(-WORLD + 3, Math.min(WORLD - 3, p.z));
-    const ng = groundAt(p.x, p.z, c.y + 0.9);
-    if (this.onGround && !this.swimming && ng - c.y > 0.95) { /* Klippe/Mauer: nicht hochlaufen */ }
-    else { c.x = p.x; c.z = p.z; }
+    // Zu steil (Klippe/Mauer, Hang über ~50°)? Dann entlang des Hangs gleiten statt hochlaufen
+    const tooSteep = (x: number, z: number) => {
+      if (!this.onGround || this.swimming) return false;
+      if (groundAt(x, z, c.y + 0.9) - c.y > 0.95) return true;
+      // nur das Gelände selbst prüfen (Brücken/Treppen sind gewollt begehbar)
+      const run = Math.hypot(x - c.x, z - c.z), tr = heightAt(x, z) - heightAt(c.x, c.z);
+      return run > 1e-4 && Math.abs(c.y - heightAt(c.x, c.z)) < 0.3 && tr / run > 1.25;
+    };
+    if (!tooSteep(p.x, p.z)) { c.x = p.x; c.z = p.z; }
+    else if (!tooSteep(p.x, c.z)) c.x = p.x;
+    else if (!tooSteep(c.x, p.z)) c.z = p.z;
     // Schwerkraft, Springen, Gleiten, Schwimmen
     const g = groundAt(c.x, c.z, c.y + 0.6);
     const water = isWater(c.x, c.z) && heightAt(c.x, c.z) < -0.45 && g < -0.45;
@@ -86,25 +94,33 @@ export class Player {
   enterCar(car: Car) { this.car = car; car.ai = undefined; car.parked = false; this.c.visible = false; this.c.speed = 0; }
   exitCar() {
     const car = this.car!; this.car = null; car.speed = 0; car.parked = true; this.c.visible = true;
-    for (const side of [1, -1]) {
-      const p = { x: car.x + Math.cos(car.yaw) * 1.9 * side, z: car.z - Math.sin(car.yaw) * 1.9 * side };
-      if (!isWater(p.x, p.z) && Math.abs(groundAt(p.x, p.z) - car.y) < 1) { this.c.x = p.x; this.c.z = p.z; break; }
+    // Erst links/rechts, dann vorne/hinten; auf Brücken zählt das Wasser darunter nicht
+    const cs = Math.cos(car.yaw), sn = Math.sin(car.yaw), onDeck = groundAt(car.x, car.z, car.y + 1) > heightAt(car.x, car.z) + 0.5;
+    const tries: [number, number][] = [[cs * 2.1, -sn * 2.1], [-cs * 2.1, sn * 2.1], [sn * 3.4, cs * 3.4], [-sn * 3.4, -cs * 3.4]];
+    for (const [ox, oz] of tries) {
+      const x = car.x + ox, z = car.z + oz, gy = groundAt(x, z, car.y + 1);
+      if ((onDeck || !isWater(x, z)) && Math.abs(gy - car.y) < 1 && !solidAt(x, gy + 0.9, z)) { this.c.x = x; this.c.z = z; break; }
     }
     this.c.y = groundAt(this.c.x, this.c.z, car.y + 1); this.c.yaw = car.yaw;
   }
 
+  private want = new Vector3(); private look = new Vector3();
   private follow(dt: number, tx: number, ty: number, driving: boolean) {
     const dist = driving ? this.dist + 3 : this.dist, pitch = driving ? Math.max(0.15, this.pitch * 0.8) : this.pitch;
-    const want = new Vector3(tx - Math.sin(this.yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tz(this) - Math.cos(this.yaw) * Math.cos(pitch) * dist);
-    function tz(self: Player) { return driving ? self.car!.z : self.c.z; }
-    // Kamera nicht in Gebäude: vom Ziel aus nach hinten tasten
-    const tzz = tz(this); let free = 1;
-    for (let f = 0.12; f <= 1.001; f += 0.08) { if (solidAt(tx + (want.x - tx) * f, ty + (want.y - ty) * f, tzz + (want.z - tzz) * f)) { free = Math.max(0.12, f - 0.1); break; } }
+    const tzz = driving ? this.car!.z : this.c.z, want = this.want;
+    want.set(tx - Math.sin(this.yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tzz - Math.cos(this.yaw) * Math.cos(pitch) * dist);
+    // Kamera nicht in Gebäude: vom Ziel aus nach hinten tasten (feine Schritte, Mindestabstand 1,6 m)
+    let free = 1; const minF = Math.min(1, 1.6 / dist);
+    for (let f = minF; f <= 1.001; f += 0.04) { if (solidAt(tx + (want.x - tx) * f, ty + (want.y - ty) * f, tzz + (want.z - tzz) * f)) { free = Math.max(minF, f - 0.06); break; } }
     if (free < 1) { want.x = tx + (want.x - tx) * free; want.y = ty + (want.y - ty) * free; want.z = tzz + (want.z - tzz) * free; }
     const gmin = groundAt(want.x, want.z, want.y) + 0.6; if (want.y < gmin) want.y = gmin;
-    const k = free < 1 ? 1 : Math.min(1, dt * (driving ? 7 : 12));
+    // Hineinziehen schnell, Herauszoomen sanft – nie sprunghaft
+    const dWant = Math.hypot(want.x - tx, want.z - tzz), dCur = Math.hypot(this.camPos.x - tx, this.camPos.z - tzz);
+    const k = Math.min(1, dt * (dWant < dCur - 0.2 ? 18 : driving ? 6 : 10));
     this.camPos.x += (want.x - this.camPos.x) * k; this.camPos.y += (want.y - this.camPos.y) * k; this.camPos.z += (want.z - this.camPos.z) * k;
     this.cam.position.copyFrom(this.camPos);
-    this.cam.setTarget(new Vector3(tx, ty, tz(this)));
+    this.look.set(tx, ty, tzz); this.cam.setTarget(this.look);
+    // Ganz nah dran: Figur ausblenden statt in den Kopf zu schauen
+    if (!driving) this.c.visible = Math.hypot(this.camPos.x - tx, this.camPos.y - ty, this.camPos.z - tzz) > 1.1;
   }
 }

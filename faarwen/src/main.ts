@@ -2,6 +2,7 @@
  * Faarwen – Die Farben von Qasrbourg
  * Open-World-Anime-Spiel über Farbpsychologie im Alltag. Startpunkt: baut alles auf und führt die Spielschleife.
  */
+import { Camera } from '@babylonjs/core/Cameras/camera';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -11,7 +12,7 @@ import { Vector3, Vector4, Matrix } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
-import { Look, setTimeOfDay } from './render/toon';
+import { Look, setTimeOfDay, makeMaterialTexture } from './render/toon';
 import { PulseRing, Fireworks } from './render/fx';
 import { buildWorld } from './world/build';
 import { DISTRICTS, districtAt, groundAt, heightAt } from './world/layout';
@@ -22,7 +23,7 @@ import { Player } from './actors/player';
 import { Vehicles, type Car } from './actors/vehicles';
 import { Input, type Action } from './core/input';
 import { Sound } from './core/sound';
-import { PRESETS, Resolution, chooseTier, detect, savedTier, saveTier, type Tier } from './core/perf';
+import { PRESETS, Resolution, TIER_ORDER, chooseTier, detect, savedTier, saveTier, type Tier } from './core/perf';
 import { Remote } from './core/remote';
 import { COLORS, COLOR_ORDER, type ColorId } from './game/colors';
 import { P, type PoiId } from './game/pois';
@@ -51,12 +52,15 @@ async function main() {
 
   setLoad(15, 'Licht und Farben …'); await frame();
   const look = new Look(scene); look.fogDen = pre.fog; look.clouds = pre.clouds ? 1 : 0;
+  look.tex = makeMaterialTexture(scene, pre.tex, pre.aniso);
   const satCur: Record<string, number> = {};
   const satTarget = (id: string) => id === 'weiss' ? 0.45 + 0.65 * save.restored.length / 6 : save.restored.includes(id as ColorId) ? 1.12 : 0.3;
   for (const d of DISTRICTS) satCur[d.id] = satTarget(d.id);
   look.dist = DISTRICTS.map(d => new Vector4(d.x, d.z, d.r, satCur[d.id]));
   const sky = CreateSphere('himmel', { diameter: 1600, segments: 12, sideOrientation: Mesh.BACKSIDE }, scene);
   sky.material = look.skyMat(); sky.infiniteDistance = true; sky.alwaysSelectAsActiveMesh = true; sky.isPickable = false;
+  // Himmel zuletzt zeichnen: nur dort, wo keine Welt ist (spart den teuren Wolken-Shader auf verdeckten Pixeln)
+  sky.renderingGroupId = 1; scene.setRenderingAutoClearDepthStencil(1, false, false, false);
 
   setLoad(30, 'Qasrbourg wird gebaut …'); await frame();
   for (const qq of QUESTS) for (const st of qq.steps) if (st.k === 'collect') for (const [x, z] of st.spots) reserve(x, z, 3);
@@ -90,13 +94,15 @@ async function main() {
   let pipeline: DefaultRenderingPipeline | null = null;
   if (pre.bloom) {
     pipeline = new DefaultRenderingPipeline('pp', tier === 'high' || tier === 'ultra', scene, [player.cam]);
-    pipeline.bloomEnabled = true; pipeline.bloomThreshold = 0.92; pipeline.bloomWeight = 0.45; pipeline.bloomKernel = tier === 'mid' ? 32 : 64; pipeline.bloomScale = 0.5;
-    pipeline.fxaaEnabled = pre.fxaa; pipeline.imageProcessingEnabled = true;
-    pipeline.imageProcessing.contrast = 1.12; pipeline.imageProcessing.exposure = 1.0; pipeline.imageProcessing.vignetteEnabled = true; pipeline.imageProcessing.vignetteWeight = 1.4;
+    pipeline.bloomEnabled = true; pipeline.bloomThreshold = 0.97; pipeline.bloomWeight = 0.32; pipeline.bloomKernel = tier === 'mid' ? 32 : 64; pipeline.bloomScale = 0.5;
+    pipeline.fxaaEnabled = pre.fxaa; pipeline.imageProcessingEnabled = false;   // Farbabstimmung macht der Toon-Shader selbst
     pipeline.samples = pre.msaa;
   }
-  const res = new Resolution(pre, dev.mobile ? 30 : 50, s => engine.setHardwareScalingLevel(1 / s));
-  addEventListener('resize', () => { engine.resize(); res.fit(); });
+  const res = new Resolution(pre, pre.target, s => engine.setHardwareScalingLevel(1 / s));
+  // Hochformat: waagrechtes Sichtfeld festhalten, sonst sieht man am Handy nur einen schmalen Streifen
+  const fitFov = () => { const portrait = innerHeight > innerWidth * 1.05; player.cam.fovMode = portrait ? Camera.FOVMODE_HORIZONTAL_FIXED : Camera.FOVMODE_VERTICAL_FIXED; player.cam.fov = portrait ? 1.35 : 0.95; };
+  fitFov();
+  addEventListener('resize', () => { engine.resize(); res.fit(); fitFov(); });
 
   // ---------------- Spiellogik ----------------
   let lastPulse = { color: '' as string, x: 0, z: 0, t: -99 };
@@ -114,6 +120,14 @@ async function main() {
     if (s.k === 'collect') { pickups.spawnQuest(qq.id, s.tag, s.spots, s.hidden, picked, revealed); st.t = st.t ?? 0; }
     if (s.k === 'goto' && s.time) st.t = clock + s.time; else if (s.k !== 'collect') st.t = 0;
     checkInstant(qq);
+  }
+  // Nach dem Laden: Sammel-Teile wieder auslegen, Zeitlimits neu starten.
+  function resumeQuests() {
+    for (const qq of QUESTS) {
+      const st = qs(qq.id), s = stepOf(qq); if (!s) continue;
+      if (s.k === 'collect') pickups.spawnQuest(qq.id, s.tag, s.spots, s.hidden, picked, revealed);
+      if (s.k === 'goto' && s.time) st.t = clock + s.time;
+    }
   }
   function checkInstant(qq: Quest) {
     const s = stepOf(qq); if (!s) return;
@@ -262,7 +276,7 @@ async function main() {
   const act = (a: Action | string) => {
     sound.unlock();
     if (hud.dialogOpen) { if (a === 'interact' || a === 'jump') hud.dlgNext?.(); return; }
-    if (hud.panelOpen) { if (a === 'menu' || a === 'interact' || a === 'map' || a === 'quests') { hud.closePanel(); input.blocked = false; } return; }
+    if (hud.panelOpen) { if (a === 'menu' || a === 'interact' || a === 'map' || a === 'quests') { hud.closePanel(); } return; }
     if (busy) return;
     switch (a) {
       case 'interact': { const t = target(); t?.go(); break; }
@@ -270,7 +284,7 @@ async function main() {
       case 'jump': input.jumpHeld = true; setTimeout(() => { if (!input.keys.has('Space')) input.jumpHeld = false; }, player.hasGlider ? 1400 : 180); break;
       case 'car': {
         if (player.car) { player.exitCar(); break; }
-        const c = vehicles.nearest(player.c.x, player.c.z, 4.5); if (c) { player.enterCar(c); hud.toast('Fahren: W/S oder Joystick · F zum Aussteigen', '#ffffff'); }
+        const c = vehicles.nearest(player.c.x, player.c.z, 4.5, true); if (c) { player.enterCar(c); hud.toast('Fahren: W/S oder Joystick · F zum Aussteigen', '#ffffff'); }
         break;
       }
       case 'menu': openMenu('auftraege'); break;
@@ -287,7 +301,7 @@ async function main() {
       wear, eat, track: id => { save.tracked = id; },
       setting: k => {
         if (k === 'sound') { sound.on = !sound.on; hud.toast(sound.on ? 'Ton an' : 'Ton aus'); }
-        if (k === 'tier') { const order: Tier[] = ['low', 'mid', 'high']; const n = order[(order.indexOf(tier) + 1) % 3]; saveTier(n); hud.toast(`Grafikstufe ${n} – lädt neu …`); setTimeout(() => location.reload(), 800); }
+        if (k === 'tier') { const order = TIER_ORDER; const n = order[(order.indexOf(tier) + 1) % order.length]; saveTier(n); hud.toast(`Grafikstufe ${n} – lädt neu …`); setTimeout(() => location.reload(), 800); }
         if (k === 'time') save.time = (save.time + 0.125) % 1;
         if (k === 'reset') { if (confirm('Spielstand wirklich löschen?')) { resetSave(); location.reload(); } }
       },
@@ -356,8 +370,15 @@ async function main() {
   const tmpCam = new Vector3();
   (window as unknown as Record<string, unknown>).__faarwen = { player, save, vehicles, npcs, pickups, act, talk, hud, scene, engine, tier, quests: QUESTS, myCar, P };
 
+  // Bildraten-Obergrenze: 120-Hz-Handys rufen doppelt so oft auf – jedes zu frühe Bild wird übersprungen
+  hud.onClose = () => { input.blocked = false; };
+  vehicles.onBump = v => { sound.bump(v); if (input.touch) navigator.vibrate?.(Math.min(80, 20 + v * 3)); };
+  resumeQuests();
+  const minFrame = pre.fps && !STREAM ? 1000 / pre.fps - 2 : 0; let lastT = performance.now();
   engine.runRenderLoop(() => {
-    const dt = Math.min(0.05, engine.getDeltaTime() / 1000); clock += dt;
+    const now = performance.now();
+    if (minFrame && now - lastT < minFrame) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; clock += dt;
     res.tick(dt);
     // Tageszeit (1 Spieltag = 16 Minuten)
     save.time = (save.time + dt / 960) % 1; setTimeOfDay(look, save.time); look.time = clock;

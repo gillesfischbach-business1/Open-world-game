@@ -11,7 +11,7 @@ export const P = {
   boutique: { x: 156, z: -16 }, atelier: { x: 214, z: 118 }, imbiss: { x: 192, z: -122 }, schirm: { x: 252, z: -168 },
   baeckerei: { x: -168, z: -138 }, campusCafe: { x: -18, z: 196 }, solar: { x: -70, z: 236 }, saatgut: { x: -182, z: 96 },
   // Wahrzeichen und Ziele
-  palace: { x: 245, z: 205, r: 30 }, bazaar: { x: 222, z: -178, r: 22 }, furnace: { x: -105, z: 268, r: 22 }, botScreen: { x: -88, z: 252 },
+  palace: { x: 245, z: 205, r: 30 }, bazaar: { x: 222, z: -178, r: 22 }, furnace: { x: -112, z: 278, r: 22 }, botScreen: { x: -88, z: 252 },
   gardenCenter: { x: -205, z: 128, r: 26 }, wheel: { x: -150, z: -238, r: 20 }, mill: { x: -27, z: -95, r: 9 }, depot: { x: 30, z: -132 },
   casemates: { x: 56, z: 150 }, cafeTable: { x: 212, z: 178 }, jobBoard: { x: 118, z: 12 },
 } satisfies Record<string, Poi>;

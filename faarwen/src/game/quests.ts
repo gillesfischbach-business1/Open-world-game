@@ -56,7 +56,7 @@ export const QUESTS: Quest[] = [
         'Teuerung, Hitze, Hochwasser, Krieg in der Ferne, Lügen im Netz … das ist alles echt. Aber es ist nicht ALLES.',
         'Jede Farbe trägt ein Gefühl in sich. Mit diesem Prisma kannst du Farbtropfen sammeln und ihre Kraft als Puls aussenden.',
         'Hilf den Menschen in den sechs Vierteln. Wenn ein Viertel wieder Hoffnung hat, kehrt seine Farbe zurück. Fang mit dem blauen Tropfen hinter mir an.'] },
-      { k: 'collect', tag: 'start-tropfen', n: 1, spots: [S(152, 22)], hint: 'Hol den blauen Farbtropfen hinter dem Brunnen' },
+      { k: 'collect', tag: 'start-tropfen', n: 1, spots: [S(124, 19)], hint: 'Hol den blauen Farbtropfen hinter dem Brunnen' },
       { k: 'talk', npc: 'ama', hint: 'Zurück zu Ama', say: [
         'Spürst du die Ruhe? Blau beruhigt, schafft Vertrauen. Aber zu viel davon macht traurig – jede Farbe hat zwei Seiten.',
         'Wähle eine Farbe im Farbrad und drücke PULS (Q). Kleidung wirkt übrigens auch: Was du trägst, verändert, wie Menschen dir begegnen.',

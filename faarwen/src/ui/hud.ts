@@ -151,7 +151,8 @@ export class Hud {
       render();
     };
   }
-  closePanel() { this.panel.className = 'panel hidden'; this.panel.innerHTML = ''; this.panelOpen = false; }
+  onClose: (() => void) | null = null;
+  closePanel() { this.panel.className = 'panel hidden'; this.panel.innerHTML = ''; this.panelOpen = false; this.onClose?.(); }
 
   // ---------------- Karte ----------------
   private bigMarks: MapMark[] = []; private me = { x: 0, z: 0, yaw: 0 };

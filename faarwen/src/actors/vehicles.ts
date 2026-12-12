@@ -9,7 +9,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Geo, hex, type RGBA } from '../render/geo';
 import type { Look } from '../render/toon';
-import { ROADS, groundAt, isWater, roadDist, WORLD, rng } from '../world/layout';
+import { ROADS, groundAt, heightAt, isWater, roadDist, WORLD, rng } from '../world/layout';
 import { pushOut } from '../world/collide';
 import { blobMaterial, discMesh } from './character';
 
@@ -30,11 +30,11 @@ function carGeo(): Geo {
   return g;
 }
 
-export interface Car { x: number; y: number; z: number; yaw: number; speed: number; paint: [number, number, number]; pitch: number; roll: number; ai?: { road: number; seg: number; t: number; dir: 1 | -1 }; parked?: boolean; mine?: boolean }
+export interface Car { x: number; y: number; z: number; yaw: number; speed: number; paint: [number, number, number]; pitch: number; roll: number; ai?: { road: number; seg: number; t: number; dir: 1 | -1 }; parked?: boolean; mine?: boolean; vc?: number }
 
 export class Vehicles {
   cars: Car[] = []; private mesh: Mesh; private m: Float32Array; private c: Float32Array; private blob: Mesh; private bm: Float32Array;
-  private q = new Quaternion(); private mt = new Matrix();
+  private q = new Quaternion(); private mt = new Matrix(); private one = new Vector3(1, 1, 1); private pos = new Vector3(); private sm = new Matrix(); private rm = new Matrix();
   constructor(scene: Scene, look: Look, traffic: number) {
     this.mesh = carGeo().build('autos', scene); this.mesh.material = look.toon('autos', true); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false;
     this.m = new Float32Array(64 * 16); this.c = new Float32Array(64 * 4);
@@ -60,7 +60,17 @@ export class Vehicles {
     const turn = steer * Math.min(1, Math.abs(c.speed) / 5) * (1.9 - Math.min(0.9, Math.abs(c.speed) / 30)) * Math.sign(c.speed || 1);
     c.yaw += turn * dt;
     this.move(c, dt);
+    // Zusammenstoß mit anderen Autos: herausschieben, abbremsen, kurzer Ruck
+    for (const o of this.cars) {
+      if (o === c) continue;
+      const dx = c.x - o.x, dz = c.z - o.z, d2 = dx * dx + dz * dz;
+      if (d2 < 2.3 * 2.3 && d2 > 1e-4) {
+        const d = Math.sqrt(d2), push = 2.3 - d; c.x += dx / d * push; c.z += dz / d * push;
+        if (Math.abs(c.speed) > 3) { this.onBump?.(Math.abs(c.speed)); c.speed *= -0.3; c.roll += 0.08; }
+      }
+    }
   }
+  onBump: ((v: number) => void) | null = null;
   private move(c: Car, dt: number) {
     const ox = c.x, oz = c.z;
     const p = { x: c.x + Math.sin(c.yaw) * c.speed * dt, z: c.z + Math.cos(c.yaw) * c.speed * dt };
@@ -68,7 +78,8 @@ export class Vehicles {
     const hit = pushOut(fwd, 1.0, c.y) || pushOut(back, 1.0, c.y);
     if (hit) { p.x = (fwd.x + back.x) / 2; p.z = (fwd.z + back.z) / 2; if (!c.ai) c.speed *= 0.55; }
     const ng = groundAt(p.x, p.z, c.y + 1);
-    if (!c.ai && (ng - c.y > 1.0 || isWater(p.x, p.z) && ng < 0.5 || Math.abs(p.x) > WORLD - 4 || Math.abs(p.z) > WORLD - 4)) { p.x = ox; p.z = oz; c.speed *= -0.25; }
+    const run = Math.hypot(p.x - ox, p.z - oz), steep = run > 1e-4 && (heightAt(p.x, p.z) - heightAt(ox, oz)) / run > 0.9 && Math.abs(c.y - heightAt(ox, oz)) < 0.5;
+    if (!c.ai && (ng - c.y > 1.0 || steep || isWater(p.x, p.z) && ng < 0.5 || Math.abs(p.x) > WORLD - 4 || Math.abs(p.z) > WORLD - 4)) { p.x = ox; p.z = oz; c.speed *= -0.25; }
     c.x = p.x; c.z = p.z;
     const fy = groundAt(c.x + Math.sin(c.yaw) * 1.6, c.z + Math.cos(c.yaw) * 1.6, c.y + 1), by = groundAt(c.x - Math.sin(c.yaw) * 1.6, c.z - Math.cos(c.yaw) * 1.6, c.y + 1);
     const ly = groundAt(c.x + Math.cos(c.yaw) * 0.9, c.z - Math.sin(c.yaw) * 0.9, c.y + 1), ry = groundAt(c.x - Math.cos(c.yaw) * 0.9, c.z + Math.sin(c.yaw) * 0.9, c.y + 1);
@@ -85,9 +96,13 @@ export class Vehicles {
         const rd = ROADS[c.ai.road], a = rd.pts[c.ai.seg - 1], b = rd.pts[c.ai.seg], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const tx = (b[0] - a[0]) / L * c.ai.dir, tz = (b[1] - a[1]) / L * c.ai.dir;
         // vor jemandem auf der Fahrbahn bremsen
-        let blocked = false;
-        for (const w of walkers) { const dx = w.x - c.x, dz = w.z - c.z, ahead = dx * tx + dz * tz, side = Math.abs(dx * tz - dz * tx); if (ahead > 0 && ahead < 9 && side < 2.2) { blocked = true; break; } }
-        const v = blocked ? 0 : c.speed;
+        let gap = 99;
+        for (const w of walkers) { const dx = w.x - c.x, dz = w.z - c.z, ahead = dx * tx + dz * tz, side = Math.abs(dx * tz - dz * tx); if (ahead > 0 && ahead < gap && side < 2.2) gap = ahead; }
+        // Abstand zum Vordermann (auch zum Spielerauto)
+        for (const o of this.cars) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z, ahead = dx * tx + dz * tz, side = Math.abs(dx * tz - dz * tx); if (ahead > 0 && ahead < gap && side < 2.4) gap = ahead; }
+        const target = gap < 5 ? 0 : gap < 14 ? c.speed * (gap - 5) / 9 : c.speed;
+        c.vc = (c.vc ?? c.speed) + (target - (c.vc ?? c.speed)) * Math.min(1, dt * (target < (c.vc ?? 0) ? 6 : 1.5));
+        const v = c.vc;
         c.ai.t += c.ai.dir * v * dt / L;
         if (c.ai.t > 1) { if (c.ai.seg < rd.pts.length - 1) { c.ai.seg++; c.ai.t = 0; } else { c.ai.t = 1; c.ai.dir = -1; } }
         if (c.ai.t < 0) { if (c.ai.seg > 1) { c.ai.seg--; c.ai.t = 1; } else { c.ai.t = 0; c.ai.dir = 1; } }
@@ -98,13 +113,13 @@ export class Vehicles {
       }
       if (Math.hypot(c.x - camX, c.z - camZ) > view) continue;
       Quaternion.FromEulerAnglesToRef(c.pitch, c.yaw, c.roll, this.q);
-      Matrix.ComposeToRef(new Vector3(1, 1, 1), this.q, new Vector3(c.x, c.y, c.z), this.mt);
-      this.mt.copyToArray(this.m, n * 16); this.c.set([c.paint[0], c.paint[1], c.paint[2], 0], n * 4);
-      const s = Matrix.Scaling(1.3, 1, 2.3).multiply(Matrix.RotationY(c.yaw)); s.setTranslationFromFloats(c.x, c.y + 0.05, c.z); s.copyToArray(this.bm, n * 16);
+      this.pos.set(c.x, c.y, c.z); Matrix.ComposeToRef(this.one, this.q, this.pos, this.mt);
+      this.mt.copyToArray(this.m, n * 16); const ci = n * 4; this.c[ci] = c.paint[0]; this.c[ci + 1] = c.paint[1]; this.c[ci + 2] = c.paint[2]; this.c[ci + 3] = 0;
+      Matrix.ScalingToRef(1.3, 1, 2.3, this.sm); Matrix.RotationYToRef(c.yaw, this.rm); this.sm.multiplyToRef(this.rm, this.sm); this.sm.setTranslationFromFloats(c.x, c.y + 0.05, c.z); this.sm.copyToArray(this.bm, n * 16);
       n++; if (n >= 64) break;
     }
     this.mesh.thinInstanceCount = n; this.blob.thinInstanceCount = n;
     if (n) { this.mesh.thinInstanceBufferUpdated('matrix'); this.mesh.thinInstanceBufferUpdated('iColor'); this.blob.thinInstanceBufferUpdated('matrix'); }
   }
-  nearest(x: number, z: number, r: number) { let best: Car | null = null, bd = r; for (const c of this.cars) { const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } } return best; }
+  nearest(x: number, z: number, r: number, onlyParked = false) { let best: Car | null = null, bd = r; for (const c of this.cars) { if (c.ai && onlyParked) continue; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } } return best; }
 }

@@ -59,8 +59,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1440; fon
 .joyring, .joyknob { position: fixed; display: none; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 .joyring { width: 112px; height: 112px; border: 3px solid #fff9; background: #ffffff22; }
 .joyknob { width: 52px; height: 52px; background: #fffd; box-shadow: 0 3px 0 #0004; }
-@media (max-width: 700px) { .wheel { bottom: 96px; left: 50%; width: 56vw; } .wheel button { width: 34px; height: 34px; } .act { bottom: 180px; } .map { width: 110px; height: 110px; } .top { max-width: calc(100% - 130px); } .top span { font-size: 12px; padding: 4px 9px; } .tracker { top: 86px; } .top .prog { display: none; } }
-@media (max-height: 460px) { .toasts { top: 40%; width: 46%; font-size: 13px; } .tracker { max-width: 34%; font-size: 12px; } }
+@media (max-width: 700px) { .wheel { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 160px); left: 50%; width: 92vw; } .wheel button { width: 38px; height: 38px; } .act { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 232px); } .map { width: 110px; height: 110px; } .top { max-width: calc(100% - 130px); } .top span { font-size: 12px; padding: 4px 9px; } .tracker { top: 86px; } .top .prog { display: none; } }
+@media (max-height: 460px) { .toasts { top: auto; bottom: 34%; width: 44%; font-size: 13px; } .tracker { max-width: 34%; font-size: 12px; }
+  .banner { top: 16%; } .banner .bt { font-size: 40px; } .wheel { width: min(420px, 46vw); } .wheel button { width: 36px; height: 36px; } .wheel .wname { display: none; }
+  .act { bottom: 64px; } .btns.touch button { width: 56px; height: 56px; } .btns.touch .b-e { width: 66px; height: 66px; } .map { width: 104px; height: 104px; } .timer { top: 12px; } }
 
 /* Gespräch */
 .dlg { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(720px, 96vw); background: #fffffff6; border-radius: 22px; padding: 14px 18px 12px;

@@ -8,7 +8,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { Geo, hex } from '../render/geo';
 import type { Look } from '../render/toon';
 import { COLORS, COLOR_ORDER, type ColorId } from './colors';
-import { DISTRICTS, groundAt, heightAt, isWater, rng, roadDist, WORLD } from '../world/layout';
+import { DISTRICTS, groundAt, heightAt, isWater, rng, roadDist, riverX, RIVER_W, WORLD } from '../world/layout';
 import { occupied } from '../world/collide';
 
 export interface Pickup { id: string; kind: 'tropfen' | 'muenze' | 'auftrag'; tag: string; color?: ColorId; x: number; y: number; z: number; hidden?: ColorId; active: boolean }
@@ -18,6 +18,17 @@ function coinGeo() { const g = new Geo(); g.at(0, 0, 0, 0); for (let i = 0; i < 
 function itemGeo() { const g = new Geo(); g.box(0, -0.3, 0, 0.6, 0.6, 0.6, [1, 1, 1, 1]); g.box(0, -0.02, 0, 0.64, 0.08, 0.64, hex('#ffffff', 0)); return g; }
 function beamGeo() { const g = new Geo(); g.cyl(0, 0, 0, 0.08, 1, 6, [1, 1, 1, 1], 0.08, false); return g; }
 function diamondGeo() { const g = new Geo(); for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2, b = (i + 1) / 4 * Math.PI * 2; const p = (t: number): [number, number, number] => [Math.cos(t) * 0.25, 0, Math.sin(t) * 0.25]; g.poly([[0, 0.45, 0], p(a), p(b)].reverse() as [number, number, number][], [1, 1, 1, 1]); g.poly([[0, -0.45, 0], p(b), p(a)].reverse() as [number, number, number][], [1, 1, 1, 1]); } return g; }
+
+/** Auftragsgegenstände nie ins Wasser oder in Hindernisse legen: ans Ufer bzw. zur nächsten freien Stelle schieben */
+function safeSpot(x: number, z: number): [number, number] {
+  if (isWater(x, z)) { const rx = riverX(z), side = x < rx ? -1 : 1; x = rx + side * (RIVER_W / 2 + 4); }
+  if (!occupied(x, z, 1) && !isWater(x, z)) return [x, z];
+  for (let r = 1.5; r < 12; r += 1.5) for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
+    if (!occupied(nx, nz, 1) && !isWater(nx, nz)) return [nx, nz];
+  }
+  return [x, z];
+}
 
 class Inst {
   mesh: Mesh; m: Float32Array; c: Float32Array; n = 0; private t = new Matrix(); private r = new Matrix();
@@ -64,8 +75,8 @@ export class Pickups {
   }
   /** Auftragsgegenstände für einen aktiven Schritt erzeugen */
   spawnQuest(qid: string, tag: string, spots: [number, number][], hidden: ColorId | undefined, picked: Set<string>, revealed: Set<string>) {
-    spots.forEach(([x, z], i) => {
-      const id = `${qid}-${tag}-${i}`;
+    spots.forEach(([x0, z0], i) => {
+      const [x, z] = safeSpot(x0, z0), id = `${qid}-${tag}-${i}`;
       if (picked.has(id) || this.list.some(p => p.id === id)) return;
       this.list.push({ id, kind: tag === 'start-tropfen' ? 'tropfen' : 'auftrag', tag, color: tag === 'start-tropfen' ? 'blau' : undefined, x, y: groundAt(x, z) + 0.9, z, hidden: revealed.has(id) ? undefined : hidden, active: true });
     });
