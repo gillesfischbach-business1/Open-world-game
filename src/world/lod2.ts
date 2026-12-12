@@ -52,12 +52,16 @@ export class Lod2 {
       const buf = bins[ti]; if (!buf) return;
       // Bodenhöhe je Gebäude: tiefster Geländepunkt entlang des Grundrisses (alle 2 m)
       const bases = t.b.map(([id, hgt, ring]) => {
-        let lo = Infinity; const n = ring.length / 2;
+        let lo = Infinity, corner = Infinity; const n = ring.length / 2;
+        for (let k = 0; k < n; k++) corner = Math.min(corner, height(ring[2 * k], ring[2 * k + 1]));
         for (let k = 0; k < n; k++) {
           const ax = ring[2 * k], az = ring[2 * k + 1], bx = ring[(2 * k + 2) % ring.length], bz = ring[(2 * k + 3) % ring.length];
           const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
           for (let s = 0; s < steps; s++) lo = Math.min(lo, height(ax + (bx - ax) * s / steps, az + (bz - az) * s / steps));
         }
+        // Senken am Rand (Kellerrampe, Graben im LiDAR-Gelände) ziehen das Haus höchstens 0,4 m unter die tiefste Ecke –
+        // der 3-m-Sockel verdeckt die Lücke darunter
+        lo = Math.max(lo, corner - 0.4);
         this.footprints.push({ id, ring, base: lo - 0.05, h: hgt });
         return lo - 0.05;
       });
