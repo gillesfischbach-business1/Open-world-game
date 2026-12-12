@@ -172,7 +172,7 @@ try {
   // Café „Kojot Kachkéis“: durch die Tür hineinlaufen, Speisekarte mit E öffnen und bestellen
   await C.page.evaluate(async () => {
     const L = window.__letz, P = L.player, V = P.position.constructor, d = L.cafeDoor;
-    P.ctrl.setPosition(new V(d.x - Math.sin(d.yaw) * 2.5, P.position.y + 2, d.z - Math.cos(d.yaw) * 2.5)); await new Promise(r => setTimeout(r, 1500));
+    P.ctrl.setPosition(new V(d.x - Math.sin(d.yaw) * 2.5, L.cafe.menuSpot.y + 1, d.z - Math.cos(d.yaw) * 2.5)); // Höhe vom Café, nicht vom vorigen Ort await new Promise(r => setTimeout(r, 1500));
     P.camYaw = d.yaw + Math.PI; // W läuft in Blickrichtung = senkrecht durch die Türmitte
   });
   await C.page.keyboard.down('KeyW'); await C.page.waitForFunction(() => { const L = window.__letz, p = L.player.position; const d = L.cafeDoor; return L.cafe.inside(p.x, p.z) && (p.x - d.x) * Math.sin(d.yaw) + (p.z - d.z) * Math.cos(d.yaw) > 4; }, null, { timeout: 30000, polling: 250 }).catch(() => {});
