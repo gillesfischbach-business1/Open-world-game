@@ -1,9 +1,15 @@
 import { Quaternion, Vector3, Axis, PointLight, Color3, Mesh, VertexBuffer, VertexData, PBRMaterial, StandardMaterial, DynamicTexture, Matrix, type Material, MeshBuilder, PhysicsAggregate, PhysicsShapeType, type AssetContainer, type Scene, type TransformNode, type AbstractMesh } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import type { Network, Path, Sample } from '../world/network';
+import { wrap, type Network, type Path, type Sample, type JNode, type NodeEnd } from '../world/network';
 import { rng, pip, type WorldData } from '../world/data';
 import { Rays } from '../core/ray';
 import { buildCarTemplates, paint, pickPaint, wheelRadius, CIVIL_MODELS, FIXED_PAINT } from './carmodels';
+import { handlingFor, engine, type Handling, type EngineState } from './handling';
+import { CarBody, type CarControls, type PhysEnv } from './carphysics';
+import { CarLights, type LampPos } from './lights';
+import { DriveControls } from './drivecontrols';
+import { Debris } from './debris';
+import type { Signals } from '../world/signals';
 
 /** Stellplatz eines geparkten Autos: x, y (Boden), z, Blickrichtung */
 export type ParkSpot = [number, number, number, number];
@@ -12,57 +18,109 @@ const CIVIL = CIVIL_MODELS;
 const SCALE = 1.75;
 export type Kind = 'traffic' | 'parked' | 'player' | 'police';
 
-interface Wheel { n: TransformNode; base: Quaternion; front: boolean; }
+interface Wheel { n: TransformNode; base: Quaternion; front: boolean; y0: number; idx: number; }
+/** Fahrt durch eine Kreuzung: Bézier-Bogen vom Ende des alten Wegs auf die Spur des neuen */
+interface Man { P: number[][]; L: number; u: number; node: JNode; from: NodeEnd; to: Path; dir: 1 | -1; s: number; off: number; lane: number; turn: number; lut: number[]; }
+/** geplante Weiterfahrt am nächsten Knoten */
+interface Plan { p: Path; dir: 1 | -1; node: JNode; from: NodeEnd; turn: number; lane: number; }
+/** Buslinie aus public/data/bus.json (OSM) */
+export interface BusLine { ref: string; name: string; net: string; col: string; pts: number[]; len: number; stops: Array<{ n: string; x: number; z: number; u: number }>; cum: number[]; }
+interface BusState { line: BusLine; u: number; next: number; dwell: number; doors: number; atStop: string | null; lost: number; }
 
 /** Ein Fahrzeug: fährt im Verkehr, steht geparkt, wird von Blëtz gefahren oder ist Polizei. */
 export class Car {
+  static ids = 1;
+  /** fortlaufende Nummer */ readonly id = Car.ids++;
   wheelR = 0.3 * SCALE; kind: Kind = 'traffic'; pos = new Vector3(); yaw = 0; speed = 0; steer = 0; spin = 0; stalled = 0; vy = 0; stuck = 0; bounce = 0;
   path!: Path; s = 0; dir: 1 | -1 = 1;
   /** halbe Länge/Breite aus dem Modell (Lkw ≠ Kleinwagen): Abstand, Stoßerkennung */ halfLen = 2.3; halfW = 0.95;
-  constructor(public model: string, public root: TransformNode, public meshes: AbstractMesh[], public wheels: Wheel[]) {}
+  /** Motor für den Klang (Team Audio): Drehzahl (U/min), Gang (−1 rückwärts, 0 Leerlauf, 1…6), Last 0…1 */ rpm = 800; gear = 0; load = 0;
+  /** Bremslicht an / Blinker (−1 links, 1 rechts, 2 Warnblinker) */ braking = false; blink = 0;
+  /** Fahrdynamik-Daten des Modells */ h: Handling;
+  /** Starrkörper (Spieler, Polizei, nach Stoß/Unfall) – sonst null (KI auf der Spur) */ body: CarBody | null = null;
+  /** Bus: Linie, Halt */ bus: BusState | null = null;
+  // KI-Zustand
+  /** Blinker-Haltezeit (s), z. B. Bus an der Haltestelle */ blinkT = 0; /** Einbahn-Sackgasse: neu einsetzen */ lost = false;
+  lane = 0; off = 0; next: Plan | null = null; man: Man | null = null; go = false; committed = false; wait = 0; blocker: Car | null = null;
+  drv = 1; acc = 0; lcT = 0; lcTo = -1; dormant = false; rest = 0; wreck = false; pitch = 0; roll = 0; lamps!: LampPos; eng: EngineState = { rpm: 800, gear: 0, load: 0 };
+  constructor(public model: string, public root: TransformNode, public meshes: AbstractMesh[], public wheels: Wheel[]) { this.h = handlingFor(model); }
   get fwd() { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  /** Masse in kg (für Stöße: traffic.impulse) */ get mass() { return this.h.mass; }
   sync(dt: number) {
-    this.root.position.copyFrom(this.pos); this.root.rotationQuaternion = Quaternion.FromEulerAngles(0, this.yaw, 0);
+    this.root.position.copyFrom(this.pos);
+    if (this.body) this.root.rotationQuaternion = this.body.q.clone();
+    else this.root.rotationQuaternion = Quaternion.FromEulerAngles(this.pitch, this.yaw, this.roll);
     this.spin += this.speed * dt / this.wheelR;
-    for (const w of this.wheels) w.n.rotationQuaternion = Quaternion.RotationAxis(Axis.Y, w.front ? this.steer : 0).multiply(w.base).multiply(Quaternion.RotationAxis(Axis.X, this.spin));
+    for (const w of this.wheels) {
+      w.n.rotationQuaternion = Quaternion.RotationAxis(Axis.Y, w.front ? -this.steer : 0).multiply(w.base).multiply(Quaternion.RotationAxis(Axis.X, this.spin));
+      if (this.body) w.n.position.y = w.y0 + this.body.visual[w.idx]; else if (w.n.position.y !== w.y0) w.n.position.y = w.y0;
+    }
   }
 }
 
 /** Punkt (Person) innerhalb des Fahrzeug-Rechtecks + 30 cm? */
-const touches = (c: Car, p: Vector3) => { const dx = p.x - c.pos.x, dz = p.z - c.pos.z, f = c.fwd; return Math.abs(dx * f.x + dz * f.z) < c.halfLen + 0.3 && Math.abs(dx * f.z - dz * f.x) < c.halfW + 0.3; };
+const touches = (c: Car, p: Vector3) => { const dx = p.x - c.pos.x, dz = p.z - c.pos.z, f = c.fwd; return Math.abs(p.y - c.pos.y) < 2.5 && Math.abs(dx * f.x + dz * f.z) < c.halfLen + 0.3 && Math.abs(dx * f.z - dz * f.x) < c.halfW + 0.3; };
 
-export interface DriveInput { throttle: number; steer: number; }
+export interface DriveInput { throttle: number; steer: number; handbrake?: boolean; }
+/** Ergebnis eines Langzeitlaufs (traffic.simulate) */
+export interface SimStats { seconds: number; cars: number; maxWait: number; stuck: number; meanSpeed: number; jamRa: number; signalStops: number; busStops: number; laneErr: number; }
+
+const A_MAX = 1.6, B_COMF = 2.6, S0 = 2.2, T_HW = 1.25;
+/** Verkehrsdichte über den Tag (Anteil der Autos): nachts wenig, Berufsverkehr 7–9 und 16–19 Uhr voll */
+export function density(hour: number) {
+  const k = [0.22, 0.18, 0.15, 0.15, 0.2, 0.35, 0.6, 0.95, 1, 0.85, 0.7, 0.72, 0.78, 0.75, 0.72, 0.78, 0.95, 1, 1, 0.8, 0.6, 0.48, 0.38, 0.3];
+  const i = Math.floor(hour) % 24, f = hour - Math.floor(hour); return k[i] * (1 - f) + k[(i + 1) % 24] * f;
+}
 
 /**
- * Verkehr: Autos folgen dem Straßennetz (rechte Spur), bremsen vor Hindernissen.
- * Blëtz kann jedes Auto nehmen (E) und frei fahren; Polizei verfolgt ihn, wenn er gesucht wird.
+ * Verkehr nach luxemburgischen Regeln (Rechtsverkehr):
+ *  – richtige Spur je nach Spurzahl/Einbahn, Spurwechsel und Abbiegen mit Blinker, weiches Beschleunigen/Bremsen
+ *    (Folgemodell „Intelligent Driver Model“), Kurven- und Abbiegegeschwindigkeit
+ *  – Kreuzungen: Ampeln (Haltelinie, Gelb), Vorfahrt Haupt- vor Nebenstraße, sonst rechts vor links, Kreisverkehr
+ *    (Einfahrt wartet), Linksabbieger lassen Gegenverkehr durch; Auflösung gegenseitigen Wartens
+ *  – Zebrastreifen: halten für Fußgänger; Busse auf echten Linien halten an Haltestellen (Türen auf)
+ *  – Dichte nach Tageszeit; Bremslichter und Blinker sichtbar
+ * Blëtz' Auto und die Polizei fahren mit echter Fahrphysik (carphysics.ts); Stöße schleudern Autos (impulse/blast).
  */
 export class Traffic {
   cars: Car[] = []; police: Car[] = [];
   /** alle Fahrzeuge (für Reaktionen der Passanten) */ get all(): Car[] { return this.police.length ? this.cars.concat(this.police) : this.cars; } private tpl = new Map<string, AssetContainer>(); private r = rng(4242);
   private smp: Sample = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }; private siren: PointLight; private rays: Rays; private sirenT = 0;
   /** vom Leistungs-Manager gesteuert */ viewDist = 320;
+  /** Uhrzeit (für die Verkehrsdichte), Ampeln – von main gesetzt */ hour = 12; signals: Signals | null = null;
+  /** Buslinien (OSM) und Busse */ lines: BusLine[] = []; buses: Car[] = []; busCount = 2;
+  /** Handbremse/Fahrhilfe */ controls = new DriveControls();
   onHitPerson?: (pos: Vector3, speed: number) => void; onCrash?: (speed: number, other: Car | null) => void;
+  /** Zähler (Tests, Anzeige) */ stats = { signalStops: 0, busStops: 0, crossings: 0, yields: 0, grants: 0 };
+  private lights: CarLights; private debris: Debris; private env: PhysEnv; private lampTpl = new Map<string, LampPos>();
+  private time = 0; private app = new Map<JNode, Array<{ c: Car; end: NodeEnd; dist: number; v: number; turn: number }>>(); private inside = new Map<JNode, Car[]>();
   constructor(private scene: Scene, private net: Network, private count: number,
     private ground: (m: AbstractMesh) => boolean, private solid: (m: AbstractMesh) => boolean) {
     this.rays = new Rays(scene);
     this.siren = new PointLight('blaulicht', new Vector3(), scene); this.siren.intensity = 0; this.siren.range = 30;
+    this.lights = new CarLights(scene); this.debris = new Debris(scene);
+    this.env = { rays: this.rays, wheelHit: m => ground(m) || solid(m), bodyHit: m => ground(m) || solid(m) };
   }
-  /** Fahrzeuge aus Code (vehicles/carmodels.ts) – keine Dateien mehr zu laden */
+  /** Fahrzeuge aus Code (vehicles/carmodels.ts) – keine Dateien mehr zu laden; Buslinien aus data/bus.json */
   async load(onProgress?: (f: number) => void) {
-    this.tpl = buildCarTemplates(this.scene, SCALE); onProgress?.(1);
+    this.tpl = buildCarTemplates(this.scene, SCALE); onProgress?.(0.8);
+    try { const r = await fetch('./data/bus.json'); if (r.ok) { const d = await r.json() as { lines: BusLine[] }; this.lines = d.lines.map(l => { const cum = [0]; for (let i = 2; i < l.pts.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(l.pts[i] - l.pts[i - 2], l.pts[i + 1] - l.pts[i - 1])); return { ...l, cum }; }); } }
+    catch (e) { console.warn('Buslinien', e); }
+    onProgress?.(1);
   }
   private make(model: string): Car {
     const inst = this.tpl.get(model)!.instantiateModelsToScene(n => n, false);
     const root = inst.rootNodes[0] as TransformNode; root.scaling.setAll(SCALE);
-    const wheels: Wheel[] = root.getChildTransformNodes(false).filter(n => n.name.startsWith('wheel')).map(n => ({ n, base: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), front: n.name.includes('front') }));
+    const wheels: Wheel[] = root.getChildTransformNodes(false).filter(n => n.name.startsWith('wheel')).map(n => ({ n, base: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), front: n.name.includes('front'), y0: n.position.y, idx: (n.name.includes('front') ? 0 : 2) + (n.position.x < 0 ? 0 : 1) }));
     const meshes = root.getChildMeshes(false); for (const m of meshes) { m.isPickable = true; m.receiveShadows = true; }
     // Räder, die selbst Meshes sind
-    for (const m of meshes) if (m.name.startsWith('wheel') && !wheels.some(w => w.n === m)) wheels.push({ n: m, base: m.rotationQuaternion?.clone() ?? Quaternion.Identity(), front: m.name.includes('front') });
+    for (const m of meshes) if (m.name.startsWith('wheel') && !wheels.some(w => w.n === m)) wheels.push({ n: m, base: m.rotationQuaternion?.clone() ?? Quaternion.Identity(), front: m.name.includes('front'), y0: m.position.y, idx: 0 });
     // Lackfarbe je Auto (Polizei, Taxi, Rettungs- und Müllwagen behalten ihre Farbe)
     if (!FIXED_PAINT.has(model)) { const pm = paint(this.scene, pickPaint(this.r)); for (const m of meshes) if (m.name === 'lack') m.material = pm; }
     const c = new Car(model, root, meshes, wheels); c.wheelR = wheelRadius(model); for (const m of meshes) m.metadata = { car: c };
     const bb = root.getHierarchyBoundingVectors(true); c.halfLen = Math.max(1.5, (bb.max.z - bb.min.z) / 2); c.halfW = Math.max(0.7, (bb.max.x - bb.min.x) / 2);
+    if (!this.lampTpl.has(model)) this.lampTpl.set(model, CarLights.measure(root)); c.lamps = this.lampTpl.get(model)!;
+    c.drv = 0.9 + this.r() * 0.2;
     return c;
   }
   /**
@@ -72,7 +130,7 @@ export class Traffic {
   parkStatic(spots: ParkSpot[]) {
     const scene = this.scene, groups = new Map<string, { mat: Material; pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }>(), boxes: Mesh[] = [], roots: TransformNode[] = [];
     const lack = new PBRMaterial('parklack', scene); lack.albedoColor = Color3.White(); lack.metallic = 0.55; lack.roughness = 0.32; lack.clearCoat.isEnabled = true; lack.clearCoat.roughness = 0.04; lack.backFaceCulling = false; lack.twoSidedLighting = true;
-    const BIG = new Set(['truck', 'garbage-truck', 'ambulance', 'police', 'taxi']);
+    const BIG = new Set(['truck', 'garbage-truck', 'ambulance', 'police', 'taxi', 'bus']);
     for (const [x, y, z, yaw] of spots) {
       let model = this.pickModel(); for (let k = 0; k < 4 && BIG.has(model); k++) model = this.pickModel(); if (BIG.has(model)) continue;
       const inst = this.tpl.get(model)!.instantiateModelsToScene(n => n, false, { doNotInstantiate: true });
@@ -114,18 +172,101 @@ export class Traffic {
     return { meshes: out, boxes };
   }
   private pickModel() { const tot = CIVIL.reduce((a, c) => a + c[1], 0); let x = this.r() * tot; for (const [n, w] of CIVIL) if ((x -= w) <= 0) return n; return 'kompakt'; }
-  private lane(c: Car) { return c.path.oneway ? 0 : c.path.hw * 0.48; }
-  private putOnRoad(c: Car, px: number, pz: number, r0: number, r1: number) {
-    const at = this.net.pick(px, pz, r0, r1, this.r, q => q.drive); if (!at) return false;
-    c.path = at[0]; c.s = at[1]; c.dir = c.path.oneway || this.r() < 0.5 ? 1 : -1; c.speed = 6; c.stalled = 0;
-    const q = this.net.sample(c.path, c.s, c.dir, this.lane(c), this.smp); c.pos.set(q.x, q.y, q.z); c.yaw = Math.atan2(q.dx, q.dz); return true;
+
+  // ————————————————————————— Spuren, Knoten, Planung —————————————————————————
+  private endOf(c: { path: Path; dir: 1 | -1 }) { return c.dir === 1 ? 1 : 0; }
+  /** Abstand der Haltelinie / des Bogenbeginns vom Wegende */
+  private cut(p: Path, e: number) { const nd = p.node[e]; return nd ? Math.min(nd.cut, p.len * 0.42) : 0; }
+  /** restliche Strecke bis zum Bogenbeginn am nächsten Knoten */
+  private remaining(c: Car) { const e = this.endOf(c); return (c.dir === 1 ? c.path.len - c.s : c.s) - this.cut(c.path, e); }
+  private nodeEnd(p: Path, e: number) { const nd = p.node[e]; return nd ? nd.ends.find(x => x.p === p && x.e === e) ?? null : null; }
+  /** Weiterfahrt wählen: geradeaus bevorzugt, Zufahrten/Parkhäuser selten, Wenden nur ohne Alternative; Busse folgen ihrer Linie */
+  private plan(c: Car) {
+    c.next = null; c.go = false; c.committed = false; c.wait = 0;
+    const e = this.endOf(c), nd = c.path.node[e], from = this.nodeEnd(c.path, e); if (!nd || !from) return;
+    const opts: Array<[Plan, number]> = [];
+    for (const x of nd.ends) {
+      if (x.p === c.path && x.e === e) continue;
+      const dir: 1 | -1 = x.e === 0 ? 1 : -1; if (x.p.oneway && dir === -1) continue; if (!x.p.drive || x.p.foot) continue;
+      const turn = wrap(x.hIn + Math.PI - from.hIn);
+      let w = Math.abs(turn) < 0.6 ? 1 : turn < 0 ? 0.55 : 0.45;
+      if (x.p.nd) w *= x.p.garage ? (c.path.garage ? 1 : (this.r() < 0.5 ? 0.35 : 0.08)) : 0.06;
+      if (c.bus) w *= Math.exp(-this.routeDist(c.bus, x.p, dir) / 6) + 1e-6;
+      if (c.path.garage && !x.p.garage) w *= 0.6;
+      opts.push([{ p: x.p, dir, node: nd, from, turn, lane: 0 }, w]);
+    }
+    let pick: Plan | null = null;
+    if (opts.length) { const tot = opts.reduce((a, o) => a + o[1], 0); let k = this.r() * tot; for (const [o, w] of opts) if ((k -= w) <= 0) { pick = o; break; } pick ??= opts[opts.length - 1][0]; }
+    else if (!c.path.oneway) pick = { p: c.path, dir: (c.dir === 1 ? -1 : 1), node: nd, from, turn: Math.PI, lane: 0 }; // Sackgasse: wenden
+    if (!pick) return;
+    const n = this.net.laneCount(pick.p, pick.dir);
+    pick.lane = pick.turn < -0.6 ? 0 : pick.turn > 0.6 ? n - 1 : Math.min(n - 1, c.lane);
+    c.next = pick;
   }
+  /** Abstand eines Wegs (erste 25 m in Fahrtrichtung) zum weiteren Linienverlauf des Busses */
+  private routeDist(b: BusState, p: Path, dir: 1 | -1) {
+    const s = dir === 1 ? Math.min(p.len, 25) : Math.max(0, p.len - 25), q = this.net.sample(p, s, dir, 0, { x: 0, y: 0, z: 0, dx: 0, dz: 0 });
+    return this.lineDist(b.line, q.x, q.z, b.u - 10, b.u + 120).d;
+  }
+  private lineDist(l: BusLine, x: number, z: number, u0: number, u1: number) {
+    let bd = 1e9, bu = 0;
+    for (let i = 0; i + 1 < l.cum.length; i++) {
+      if (l.cum[i + 1] < u0 || l.cum[i] > u1) continue;
+      const ax = l.pts[2 * i], az = l.pts[2 * i + 1], dx = l.pts[2 * i + 2] - ax, dz = l.pts[2 * i + 3] - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+      if (d < bd) { bd = d; bu = l.cum[i] + t * Math.sqrt(L2); }
+    }
+    return { d: bd, u: bu };
+  }
+  /** Bogen durch den Knoten anlegen */
+  private startMan(c: Car) {
+    const pl = c.next!, q = this.net.sample(c.path, c.s, c.dir, c.off, this.smp), P0 = [q.x, q.y, q.z], h0 = [q.dx, q.dz];
+    const e2 = pl.dir === 1 ? 0 : 1, cut2 = this.cut(pl.p, e2), s2 = pl.dir === 1 ? cut2 : pl.p.len - cut2, off2 = this.net.laneOffset(pl.p, pl.dir, pl.lane);
+    const r = this.net.sample(pl.p, s2, pl.dir, off2, { x: 0, y: 0, z: 0, dx: 0, dz: 0 }), P3 = [r.x, r.y, r.z];
+    const D = Math.hypot(P3[0] - P0[0], P3[2] - P0[2]), k = Math.abs(pl.turn) > 2.6 ? Math.max(4, D) : D * 0.42 + 0.3;
+    const P = [P0, [P0[0] + h0[0] * k, P0[1], P0[2] + h0[1] * k], [P3[0] - r.dx * k, P3[1], P3[2] - r.dz * k], P3];
+    const lut = [0]; let prev = P0;
+    for (let i = 1; i <= 12; i++) { const b = bez(P, i / 12); lut.push(lut[i - 1] + Math.hypot(b[0] - prev[0], b[2] - prev[2])); prev = b; }
+    c.man = { P, L: Math.max(0.5, lut[12]), u: 0, node: pl.node, from: pl.from, to: pl.p, dir: pl.dir, s: s2, off: off2, lane: pl.lane, turn: pl.turn, lut };
+    c.committed = true;
+  }
+  private endMan(c: Car) {
+    const m = c.man!; c.path = m.to; c.dir = m.dir; c.s = m.s; c.off = m.off; c.lane = m.lane; c.man = null; c.blink = c.blink === 2 ? 2 : 0; c.lcT = 0; c.lcTo = -1;
+    this.plan(c);
+  }
+
+  // ————————————————————————— Einsetzen —————————————————————————
+  private putOnRoad(c: Car, px: number, pz: number, r0: number, r1: number) {
+    const at = this.net.pick(px, pz, r0, r1, this.r, q => q.drive && !q.nd && !q.garage); if (!at) return false;
+    c.path = at[0]; c.s = at[1]; c.dir = c.path.oneway || this.r() < 0.5 ? 1 : -1; this.reset(c);
+    c.lane = Math.floor(this.r() * this.net.laneCount(c.path, c.dir)); c.off = this.net.laneOffset(c.path, c.dir, c.lane);
+    c.speed = Math.min(8, c.path.vmax / 3.6 * 0.6); this.place(c); this.plan(c); return true;
+  }
+  private reset(c: Car) { c.man = null; c.next = null; c.body = null; c.wreck = false; c.stalled = 0; c.rest = 0; c.blink = 0; c.braking = false; c.pitch = c.roll = 0; c.lcT = 0; c.lcTo = -1; c.blinkT = 0; c.lost = false; }
+  private place(c: Car) { const q = this.net.sample(c.path, c.s, c.dir, c.off, this.smp); c.pos.set(q.x, q.y, q.z); c.yaw = Math.atan2(q.dx, q.dz); }
   spawn(x: number, z: number) {
     for (let i = 0; i < this.count; i++) { const c = this.make(this.pickModel()); if (!this.putOnRoad(c, x, z, 12, 260)) { c.root.dispose(); continue; } c.sync(0); this.cars.push(c); }
+    for (let i = 0; i < this.busCount && this.lines.length; i++) { const b = this.make('bus'); b.drv = 1; if (this.putOnLine(b, x, z, 40, 400)) { b.sync(0); this.cars.push(b); this.buses.push(b); } else b.root.dispose(); }
   }
+  /** Bus auf eine Linie setzen: Punkt des Verlaufs im Abstand [r0, r1], passender Fahrweg in Linienrichtung */
+  private putOnLine(c: Car, px: number, pz: number, r0: number, r1: number, line?: BusLine, u?: number): boolean {
+    for (let k = 0; k < 12; k++) {
+      const l = line ?? this.lines[Math.floor(this.r() * this.lines.length)], uu = u ?? (20 + this.r() * Math.max(1, l.len - 260));
+      const i = l.cum.findIndex(v => v >= uu), x = l.pts[2 * Math.max(0, i)], z = l.pts[2 * Math.max(0, i) + 1], d = Math.hypot(x - px, z - pz);
+      if (u === undefined && (d < r0 || d > r1)) continue;
+      const near = this.net.nearestDrive(x, 0, z, 12); if (!near || near.p.nd) continue;
+      const tx = l.pts[2 * Math.min(i + 1, l.cum.length - 1)] - x, tz = l.pts[2 * Math.min(i + 1, l.cum.length - 1) + 1] - z, dir: 1 | -1 = near.dx * tx + near.dz * tz >= 0 ? 1 : -1;
+      if (near.p.oneway && dir === -1) continue;
+      c.path = near.p; c.s = near.s; c.dir = dir; this.reset(c); c.lane = 0; c.off = this.net.laneOffset(c.path, dir, 0); c.speed = 5;
+      c.bus = { line: l, u: uu, next: l.stops.findIndex(s => s.u > uu + 5), dwell: 0, doors: 0, atStop: null, lost: 0 };
+      this.place(c); this.plan(c); return true;
+    }
+    return false;
+  }
+  /** Bus (Test/Mission): auf Linie li bei Strecke u setzen */
+  placeBus(bus: Car, li: number, u: number) { return this.putOnLine(bus, 0, 0, 0, 1e9, this.lines[li], u); }
   nearest(pos: Vector3, max: number): Car | null {
     let best: Car | null = null, bd = max;
-    for (const c of [...this.cars, ...this.police]) { if (c.kind === 'player') continue; const d = Vector3.Distance(c.pos, pos); if (d < bd) { bd = d; best = c; } }
+    for (const c of [...this.cars, ...this.police]) { if (c.kind === 'player' || c.dormant) continue; const d = Vector3.Distance(c.pos, pos); if (d < bd) { bd = d; best = c; } }
     return best;
   }
 
@@ -135,47 +276,88 @@ export class Traffic {
     while (this.police.length < want) {
       const c = this.make('police'); c.kind = 'police';
       if (!this.putOnRoad(c, player.x, player.z, 90, 220)) { c.root.dispose(); break; }
-      this.police.push(c);
+      this.ensureBody(c); this.police.push(c);
     }
     while (this.police.length > want) { const c = this.police.pop()!; if (c.kind === 'player') { this.police.push(c); break; } c.root.dispose(); }
   }
 
-  /** freies Fahren (Blëtz oder Polizei): einfache, gut steuerbare Auto-Physik */
+  // ————————————————————————— Stöße (für Team Spielgefühl) —————————————————————————
+  /** Starrkörper anlegen (aus dem aktuellen Fahrzustand) */
+  private ensureBody(c: Car) {
+    if (c.body) return c.body;
+    const b = new CarBody(c.h); b.place(c.pos, c.yaw, c.speed); if (c.man) b.v.copyFrom(c.fwd.scale(c.speed));
+    c.body = b; c.man = null; c.next = null; c.rest = 0; return b;
+  }
+  /**
+   * Stoß auf ein Auto (z. B. Donnerblitz, Explosion): vec = Impuls in N·s (Weltkoordinaten), at = Angriffspunkt (optional,
+   * erzeugt Drehung). Faustregel: vec = Richtung × Masse × gewünschte Geschwindigkeitsänderung (m/s), z. B.
+   *   traffic.impulse(car, dir.scale(car.mass * 12).add(new Vector3(0, car.mass * 6, 0)))  → fliegt und überschlägt sich.
+   * Das Auto wird danach physikalisch simuliert (fliegt, rollt, bleibt liegen) und fädelt sich später wieder ein.
+   */
+  impulse(c: Car, vec: Vector3, at?: Vector3) {
+    const b = this.ensureBody(c); b.applyImpulse(vec, at ?? b.pos.add(new Vector3((this.r() - 0.5) * c.halfW, 0.4, (this.r() - 0.5) * c.halfLen)));
+    c.stalled = Math.max(c.stalled, 4); c.rest = 0; return b;
+  }
+  /** Druckwelle: alle Autos im Umkreis radius (m) wegschleudern; strength = Geschwindigkeitsänderung (m/s) in der Mitte */
+  blast(center: Vector3, radius: number, strength: number) {
+    const hit: Car[] = [];
+    for (const c of this.all) {
+      if (c.dormant) continue; const d = Vector3.Distance(c.pos, center); if (d > radius) continue;
+      const dir = c.pos.subtract(center); dir.y = 0; if (dir.lengthSquared() < 1e-4) dir.set(1, 0, 0); dir.normalize().addInPlaceFromFloats(0, 0.7, 0).normalize();
+      this.impulse(c, dir.scale(c.mass * strength * (1 - d / radius) ** 0.7)); hit.push(c);
+    }
+    return hit;
+  }
+
+  // ————————————————————————— Fahren (Spieler, Polizei) —————————————————————————
+  /** freies Fahren mit Fahrphysik: Spieler (Eingabe) oder Polizei (Verfolger-Steuerung) */
   driveFree(c: Car, inp: DriveInput, dt: number, maxV: number) {
-    if (c.stalled > 0) { c.stalled -= dt; inp = { throttle: 0, steer: inp.steer }; }
-    const v = c.speed;
-    if (inp.throttle > 0.05) c.speed += (v < 0 ? 16 : 9 * (1 - Math.max(0, v) / maxV)) * inp.throttle * dt;
-    else if (inp.throttle < -0.05) c.speed += (v > 0.5 ? -16 : -6 * (1 + Math.min(0, v) / 7)) * -inp.throttle * dt;
-    else c.speed -= Math.sign(v) * Math.min(Math.abs(v), 3 * dt);
-    c.speed *= 1 - 0.08 * dt;
-    const maxSteer = 0.55 / (1 + Math.abs(c.speed) * 0.06);
-    c.steer += (inp.steer * maxSteer - c.steer) * Math.min(1, dt * 7);
-    c.yaw -= c.speed / 2.7 * Math.tan(c.steer) * dt;
-    const f = c.fwd, step = c.speed * dt;
-    // Gebäude vor/hinter dem Auto?
-    const hit = this.rays.cast(c.pos.add(new Vector3(0, 0.8, 0)), f.scale(Math.sign(c.speed) || 1), Math.abs(step) + c.halfLen, this.solid);
-    if (hit) { this.onCrash?.(Math.abs(c.speed), null); c.speed = -c.speed * 0.25; c.bounce = 0.3; }
-    else c.pos.addInPlace(f.scale(step));
-    // andere Autos: je Fahrzeug zwei Kreise (vorn/hinten) statt eines festen Abstands
+    const b = this.ensureBody(c);
+    if (c.stalled > 0) { c.stalled -= dt; inp = { throttle: 0, steer: inp.steer, handbrake: false }; }
+    const ctl: CarControls = { throttle: inp.throttle * (Math.abs(b.speed) > maxV ? 0 : 1), steer: inp.steer, handbrake: !!inp.handbrake, assist: c.kind === 'player' ? this.controls.assist : 0.6 };
+    b.step(dt, ctl, this.env);
+    this.fromBody(c, dt, ctl.throttle);
+    for (const h of b.hits) { this.onCrash?.(h.speed, null); if (h.speed > 7) this.debris.burst(h.point, h.normal, h.speed, c.pos.y); }
+    this.carContacts(c);
+  }
+  /** Fahrzeugzustand aus dem Starrkörper übernehmen */
+  private fromBody(c: Car, dt: number, throttle: number) {
+    const b = c.body!; b.groundRef(c.pos); c.yaw = b.yaw; c.speed = b.speed; c.steer = b.steer;
+    c.braking = (throttle < -0.05 && c.speed > 0.5) || (throttle > 0.05 && c.speed < -0.5) || (c.kind === 'player' && this.controls.handbrake);
+    engine(c.h, c.speed, Math.abs(throttle), c.eng, dt); c.rpm = c.eng.rpm; c.gear = c.eng.gear; c.load = c.eng.load;
+  }
+  /** Zusammenstoß eines Physik-Autos mit anderen Autos: Stoß nach Masse, Spur-Autos werden mitgerissen */
+  private carContacts(c: Car) {
+    const b = c.body!;
     const circles = (x: Car) => { const k = Math.max(0, x.halfLen - x.halfW), g = x.fwd; return [x.pos.add(g.scale(k)), x.pos.subtract(g.scale(k))]; };
     const mine = circles(c);
-    for (const o of [...this.cars, ...this.police]) {
-      if (o === c || Vector3.DistanceSquared(o.pos, c.pos) > (c.halfLen + o.halfLen + 1) ** 2) continue;
+    for (const o of this.all) {
+      if (o === c || o.dormant || Math.abs(o.pos.y - c.pos.y) > 1.8 || Vector3.DistanceSquared(o.pos, c.pos) > (c.halfLen + o.halfLen + 1) ** 2) continue;
       let worst = 0, pa = c.pos, pb = o.pos; const R = c.halfW + o.halfW;
-      for (const a of mine) for (const b of circles(o)) { const d = Math.hypot(a.x - b.x, a.z - b.z), pen = R - d; if (pen > worst) { worst = pen; pa = a; pb = b; } }
+      for (const a of mine) for (const q of circles(o)) { const d = Math.hypot(a.x - q.x, a.z - q.z), pen = R - d; if (pen > worst) { worst = pen; pa = a; pb = q; } }
       if (worst <= 0) continue;
-      const push = pa.subtract(pb); push.y = 0; if (push.lengthSquared() < 1e-6) push.set(f.z, 0, -f.x); push.normalize().scaleInPlace(worst); c.pos.addInPlace(push.scale(0.7)); o.pos.subtractInPlace(push.scale(0.3));
-      if (Math.abs(c.speed) > 3) { this.onCrash?.(Math.abs(c.speed), o); o.stalled = 3; }
-      c.speed *= -0.3;
+      const n = pa.subtract(pb); n.y = 0; if (n.lengthSquared() < 1e-6) n.set(c.fwd.z, 0, -c.fwd.x); n.normalize();
+      const vo = o.body ? o.body.v : o.fwd.scale(o.speed), vn = Vector3.Dot(b.v.subtract(vo), n);
+      const point = pa.add(pb).scaleInPlace(0.5).addInPlaceFromFloats(0, 0.6, 0);
+      if (!o.body && (-vn > 2.5 || o.kind !== 'traffic')) this.ensureBody(o);
+      const mo = o.body ? o.mass : o.mass * 4, share = mo / (c.mass + mo);
+      b.pos.addInPlace(n.scale(worst * share)); if (o.body) o.body.pos.subtractInPlace(n.scale(worst * (1 - share)));
+      if (vn < 0) {
+        const j = -(1.3) * vn / (1 / c.mass + 1 / mo); b.applyImpulse(n.scale(j), point); if (o.body) o.body.applyImpulse(n.scale(-j), point);
+        if (-vn > 2) { this.onCrash?.(-vn, o); o.stalled = Math.max(o.stalled, 3); o.blink = 2; }
+        if (-vn > 7) this.debris.burst(point, n, -vn, c.pos.y);
+      }
     }
-    this.toGround(c, dt);
   }
-  private toGround(c: Car, dt: number) {
-    const hit = this.rays.cast(c.pos.add(new Vector3(0, 5, 0)), new Vector3(0, -1, 0), 14, this.ground);
-    if (hit) {
-      const gy = hit.point.y;
-      if (c.pos.y > gy + 0.3) { c.vy -= 18 * dt; c.pos.y = Math.max(gy, c.pos.y + c.vy * dt); } else { c.vy = 0; c.pos.y += (gy - c.pos.y) * Math.min(1, dt * 15); }
-    }
+  /** Polizei: zum Spieler lenken, vorsichtig nahe heran, bei Hängenbleiben zurücksetzen */
+  private policeDrive(c: Car, dt: number, player: Vector3, playerSpeed: number) {
+    const to = player.subtract(c.pos), d = to.length();
+    let want = Math.atan2(to.x, to.z) - c.yaw; want = wrap(want);
+    if (c.stuck > 0) { c.stuck -= dt; this.driveFree(c, { throttle: -1, steer: -Math.sign(want) }, dt, 8); return d; }
+    const slow = d < 9 ? Math.max(0, (d - 5) / 4) : 1;
+    this.driveFree(c, { throttle: slow > 0.1 ? slow : -0.6 * Math.sign(c.speed), steer: Math.max(-1, Math.min(1, -want * 2.2)) * (c.speed < 0 ? -1 : 1), handbrake: Math.abs(want) > 1.4 && c.speed > 12 }, dt, 24 + playerSpeed * 0.15);
+    if (Math.abs(c.speed) < 1 && d > 10) { c.bounce += dt; if (c.bounce > 1.5) { c.stuck = 1.2; c.bounce = 0; } } else c.bounce = 0;
+    return d;
   }
 
   /** Nachts: heller Lichtteppich vor jedem Fahrzeug (eine Fläche, je Auto eine Kopie – 1 Zeichenaufruf) */
@@ -190,7 +372,7 @@ export class Traffic {
     }
     let n = 0; const M = new Matrix();
     for (const c of this.all) {
-      if (n >= 64 || !c.root.isEnabled() || Vector3.DistanceSquared(c.pos, player) > 150 * 150) continue;
+      if (n >= 64 || c.dormant || !c.root.isEnabled() || Vector3.DistanceSquared(c.pos, player) > 150 * 150) continue;
       const f = c.fwd; Matrix.ComposeToRef(Vector3.One(), Quaternion.FromEulerAngles(0, c.yaw, 0), new Vector3(c.pos.x + f.x * (c.halfLen + 3.1), c.pos.y + 0.08, c.pos.z + f.z * (c.halfLen + 3.1)), M);
       M.copyToArray(this.glowBuf, 16 * n++);
     }
@@ -198,57 +380,328 @@ export class Traffic {
     (this.glow.material as StandardMaterial).alpha = 0.3 * Math.min(1, (this.darkness - 0.2) / 0.4);
   }
 
+  // ————————————————————————— KI —————————————————————————
+  /** Wartepflicht am Knoten? true = darf fahren */
+  private mayGo(c: Car, rem: number): boolean {
+    const pl = c.next!, nd = pl.node, me = pl.from;
+    if (nd.ends.length <= 2) return true;
+    if (nd.signal && me.group >= 0 && this.signals) {
+      const st = this.signals.state(me.group);
+      if (st === 'r') return c.committed;
+      if (st === 'y' && !c.committed && rem > c.speed * c.speed / (2 * 3.5) + 1.5) return false;
+      if (pl.turn > 0.6 && pl.turn < 2.6) for (const a of this.app.get(nd) ?? []) { // Linksabbieger: Gegenverkehr vorlassen
+        if (a.c === c || a.end === me || Math.abs(wrap(a.end.hIn - me.hIn)) < 2.3 || a.turn > 0.6) continue;
+        if (a.v > 1 && a.dist / a.v < 4 && a.dist < 40) return false;
+      }
+      return true;
+    }
+    const now = this.time;
+    if (nd.grant === c && now < nd.grantT) return true;
+    for (const o of this.inside.get(nd) ?? []) {
+      if (o === c || !o.man || o.man.from === me) continue;
+      const opp = Math.abs(wrap(o.man.from.hIn - me.hIn)) > 2.5;
+      if (opp && o.man.turn <= 0.6 && pl.turn <= 0.6) continue; // Gegenverkehr geradeaus/rechts: kreuzt nicht
+      return this.yieldWait(c, nd);
+    }
+    for (const a of this.app.get(nd) ?? []) {
+      if (a.c === c || a.end === me) continue;
+      if (a.v < 1 && !a.c.committed) continue;
+      if (a.dist / Math.max(a.v, 0.5) > 4.5) continue;
+      const rel = wrap(a.end.hIn - me.hIn);
+      if (a.end.rank > me.rank) return this.yieldWait(c, nd);
+      if (a.end.rank === me.rank && !(nd.ra && me.p.t === 'ra')) {
+        if (rel > 0.6 && rel < 2.5) return this.yieldWait(c, nd); // rechts vor links
+        if (Math.abs(rel) >= 2.5 && pl.turn > 0.6 && a.turn <= 0.6) return this.yieldWait(c, nd); // links abbiegen: Gegenverkehr vor
+      }
+    }
+    return true;
+  }
+  /** warten – nach langem gegenseitigem Warten bekommt der am längsten Wartende freie Fahrt */
+  private yieldWait(c: Car, nd: JNode) {
+    if (nd.grant && nd.grant !== c && this.time < nd.grantT) return false;
+    if (c.wait > 5 && !(this.inside.get(nd)?.length)) { nd.grant = c; nd.grantT = this.time + 3; this.stats.grants++; return true; }
+    return false;
+  }
+  /** Lücke zum Hindernis vorn (m) und dessen Geschwindigkeit */
+  private leader(c: Car, people: Vector3[], player: Vector3 | null, rem: number) {
+    let gap = 1e9, vl = 0, blocker: Car | null = null;
+    const f = c.man ? manDir(c.man) : c.fwd, cx = c.pos.x, cz = c.pos.z;
+    const consider = (d: number, v: number, o: Car | null) => { if (d < gap) { gap = d; vl = v; blocker = o; } };
+    for (const o of this.all) {
+      if (o === c || o.dormant || Math.abs(o.pos.y - c.pos.y) > 1.8) continue;
+      const dx = o.pos.x - cx, dz = o.pos.z - cz; if (dx * dx + dz * dz > 60 * 60) continue;
+      const half = c.halfLen + o.halfLen;
+      // gleiche Spur
+      if (!c.man && !o.man && o.path === c.path && o.dir === c.dir && Math.abs(o.off - c.off) < 1.7) { const d = (o.s - c.s) * c.dir; if (d > 0) consider(d - half, o.speed, o); continue; }
+      // geplanter nächster Weg
+      if (c.next && !o.man && o.path === c.next.p && o.dir === c.next.dir && !c.man) {
+        const along = o.dir === 1 ? o.s : o.path.len - o.s, cut2 = this.cut(o.path, o.dir === 1 ? 0 : 1);
+        if (along > cut2 - 1 && Math.abs(o.off - this.net.laneOffset(o.path, o.dir, c.next.lane)) < 2.2) { consider(Math.max(0, rem) + 2 * cut2 + along - cut2 - half, o.speed, o); continue; }
+      }
+      if (c.man && !o.man && o.path === c.man.to && o.dir === c.man.dir) {
+        const along = (o.s - c.man.s) * o.dir; if (along > -1 && Math.abs(o.off - c.man.off) < 2) { consider(c.man.L - c.man.u + along - half, o.speed, o); continue; }
+      }
+      // sonst nach Lage: vor mir, in meiner Bahn (kurz bei Querverkehr)
+      const ahead = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
+      if (ahead < 0.5) continue;
+      const of = o.body ? o.body.fwd : o.fwd, al = Math.abs(f.x * of.x + f.z * of.z), lat = c.halfW + o.halfW - 0.15;
+      if (side > lat + (al < 0.7 ? o.halfLen * 0.8 : 0)) continue;
+      if (ahead > (al > 0.85 ? 30 : 12)) continue;
+      if (o.blocker === c && c.id < o.id && o.speed < 0.5) continue; // gegenseitiges Blockieren: der Ältere fährt
+      consider(ahead - c.halfLen - (al > 0.7 ? o.halfLen : o.halfW), al > 0.85 ? o.speed * Math.sign(f.x * of.x + f.z * of.z) : 0, o);
+    }
+    const pts = player ? [...people, player] : people;
+    for (const p of pts) {
+      if (Math.abs(p.y - c.pos.y) > 2.2) continue;
+      const dx = p.x - cx, dz = p.z - cz, ahead = dx * f.x + dz * f.z; if (ahead < 0.5 || ahead > 22) continue;
+      if (Math.abs(dx * f.z - dz * f.x) < c.halfW + 0.9) consider(ahead - c.halfLen - 0.6, 0, null);
+    }
+    c.blocker = blocker;
+    return { gap, vl };
+  }
+  /** Zielgeschwindigkeit auf dem Weg (Tempolimit, Kurven, Abbiegen) */
+  private vWant(c: Car, rem: number) {
+    const p = c.man ? c.man.to : c.path;
+    let v0 = (p.garage ? 4.5 : Math.min(p.vmax / 3.6, 19.5)) * c.drv * (c.bus ? 0.85 : 1) * (c.h.mass > 4000 ? 0.85 : 1);
+    if (c.man) { const t = Math.abs(c.man.turn); v0 = Math.min(v0, t > 2.6 ? 3 : t > 0.6 ? 4 + 5.5 * (1 - t / Math.PI) : v0); return v0; }
+    // Kurven auf dem Weg: Richtungsänderung auf den nächsten 18 m
+    const a = this.net.sample(c.path, c.s, c.dir, 0, this.smp), h1 = Math.atan2(a.dx, a.dz), b = this.net.sample(c.path, c.s + c.dir * 18, c.dir, 0, this.smp), h2 = Math.atan2(b.dx, b.dz);
+    const k = Math.abs(wrap(h2 - h1)) / 18; if (k > 0.002) v0 = Math.min(v0, Math.sqrt(2.4 / k));
+    if (c.next) { const t = Math.abs(c.next.turn), vt = t > 2.6 ? 3 : t > 0.6 ? 4 + 5.5 * (1 - t / Math.PI) : 99; if (vt < 99) v0 = Math.min(v0, Math.sqrt(vt * vt + 2 * 2.0 * Math.max(0, rem))); }
+    return Math.max(2.5, v0);
+  }
+  /** Spurwechsel: zum Abbiegen auf die passende Spur, zum Überholen nach links, danach wieder rechts (Rechtsfahrgebot) */
+  private laneLogic(c: Car, dt: number, rem: number, gap: number, vl: number) {
+    const n = this.net.laneCount(c.path, c.dir);
+    if (c.lcT > 0) { c.lcT -= dt; if (c.lcT <= 0 && c.lcTo >= 0) { c.lane = c.lcTo; c.lcTo = -1; } return; }
+    const target = this.net.laneOffset(c.path, c.dir, c.lane);
+    if (Math.abs(c.off - target) > 0.15) return; // noch beim Wechseln
+    if (c.blink && c.blink !== 2 && c.blinkT <= 0 && !(c.next && Math.abs(c.next.turn) > 0.6 && rem < 40)) c.blink = 0;
+    if (n < 2 || c.bus) return;
+    let want = c.lane;
+    if (c.next && rem < 90 && rem > 12) want = c.next.lane;
+    else if (gap < 30 && vl < c.speed * 0.8 && c.lane < n - 1 && rem > 60) want = c.lane + 1; // überholen links
+    else if (c.lane > 0 && rem > 60) want = c.lane - 1; // zurück nach rechts
+    if (want === c.lane) return;
+    const to = c.lane + Math.sign(want - c.lane), off = this.net.laneOffset(c.path, c.dir, to);
+    for (const o of this.cars) { if (o === c || o.path !== c.path || o.dir !== c.dir || Math.abs(o.off - off) > 1.6) continue; const d = (o.s - c.s) * c.dir; if (d > -12 && d < 18) return; }
+    c.lcTo = to; c.lcT = 1.1; c.blink = to < c.lane ? 1 : -1;
+  }
+  private aiStep(c: Car, dt: number, people: Vector3[], player: Vector3) {
+    const rem = c.man ? 0 : this.remaining(c);
+    if (c.blinkT > 0) c.blinkT -= dt;
+    // Planung und Wartepflicht
+    if (!c.man && !c.next) this.plan(c);
+    let stopAt = 1e9;
+    if (!c.man && c.next) {
+      if (rem < 50) { const was = c.go; c.go = this.mayGo(c, rem); if (!c.go && was) this.stats.yields++; if (!c.go && c.next.node.signal) this.stats.signalStops += dt; }
+      if (c.go && rem < Math.max(3, c.speed * c.speed / 7)) c.committed = true;
+      if (!c.go) stopAt = Math.min(stopAt, rem - 0.6);
+      if (Math.abs(c.next.turn) > 0.6 && Math.abs(c.next.turn) < 2.6 && rem < 35) c.blink = c.blink === 2 ? 2 : (c.next.turn < 0 ? 1 : -1);
+    }
+    // Halte-Punkte auf der Strecke: Ampel ohne Kreuzung, Zebrastreifen mit Fußgänger
+    if (!c.man) for (const m of c.path.marks) {
+      const d = (m.s - c.s) * c.dir; if (d < 0 || d > 45) continue;
+      if (m.kind === 'signal' && this.signals) { const st = this.signals.state(0); if (st === 'r' || (st === 'y' && d > c.speed * c.speed / 7 + 1.5)) { stopAt = Math.min(stopAt, d - c.path.hw - 1.5); this.stats.signalStops += dt; } }
+      else if (m.kind === 'crossing') for (const p of people) if (Math.abs(p.y - c.pos.y) < 2 && Math.hypot(p.x - m.x, p.z - m.z) < c.path.hw + 2.2) { stopAt = Math.min(stopAt, d - 3.5); this.stats.crossings += dt; break; }
+    }
+    // Bus: an der nächsten Haltestelle halten
+    if (c.bus && !c.man) this.busLogic(c, dt, (d: number) => { stopAt = Math.min(stopAt, d); });
+    // Folgemodell (IDM)
+    const L = this.leader(c, people, player, rem); let gap = L.gap, vl = L.vl;
+    if (stopAt < gap) { gap = Math.max(0.01, stopAt); vl = 0; }
+    const v = Math.max(0, c.speed), v0 = c.stalled > 0 || (c.bus && c.bus.dwell > 0) ? 0.01 : this.vWant(c, rem), aM = c.h.mass > 4000 ? 1.0 : A_MAX * c.drv;
+    const sStar = S0 + Math.max(0, v * T_HW + v * (v - vl) / (2 * Math.sqrt(aM * B_COMF)));
+    let a = aM * (1 - (v / v0) ** 4 - (gap < 1e8 ? (sStar / Math.max(0.1, gap)) ** 2 : 0));
+    a = Math.max(-8, Math.min(aM, a)); if (gap < 0.3) a = Math.min(a, -v / Math.max(dt, 0.05));
+    c.stalled -= dt; c.acc = a;
+    c.speed = Math.max(0, v + a * dt);
+    c.braking = a < -0.8 || (c.speed < 0.2 && (gap < 8 || !c.go || c.stalled > 0));
+    c.wait = c.speed < 0.3 ? c.wait + dt : 0;
+    // Bewegen
+    if (c.man) {
+      const m = c.man; m.u += c.speed * dt;
+      if (m.u >= m.L) { const over = m.u - m.L; this.endMan(c); c.s += c.dir * over; }
+      else { const t = lutT(m, m.u), b = bez(m.P, t), d = bezD(m.P, t); c.pos.set(b[0], b[1], b[2]); c.yaw = Math.atan2(d[0], d[2]); c.steer = Math.max(-0.5, Math.min(0.5, -m.turn * 0.25)); return; }
+    } else {
+      this.laneLogic(c, dt, rem, L.gap, L.vl);
+      c.s += c.dir * c.speed * dt;
+      const r2 = this.remaining(c);
+      if (r2 <= 0.05) { if (c.next && (c.go || c.committed)) { this.startMan(c); c.man!.u = Math.max(0, -r2); } else if (!c.next) { if (c.path.oneway) { c.lost = true; c.speed = 0; } /* Einbahn-Sackgasse (Kartenrand): neu einsetzen */ else { /* Sackgasse: wenden */ c.dir = c.dir === 1 ? -1 : 1; c.lane = 0; c.off = this.net.laneOffset(c.path, c.dir, 0); this.plan(c); } } else c.s -= c.dir * Math.min(-r2 + 0.05, 1); }
+    }
+    if (!c.man) {
+      const target = this.net.laneOffset(c.path, c.dir, c.lcTo >= 0 && c.lcT <= 0.4 ? c.lcTo : c.lane);
+      c.off += Math.max(-1.1 * dt, Math.min(1.1 * dt, target - c.off));
+      const q = this.net.sample(c.path, c.s, c.dir, c.off, this.smp);
+      const yawW = Math.atan2(q.dx, q.dz) + (target - c.off) * -0.08 * Math.sign(c.speed + 0.01);
+      c.pos.set(q.x, q.y, q.z); const d = wrap(yawW - c.yaw); c.yaw += d * Math.min(1, dt * 6); c.steer = Math.max(-0.5, Math.min(0.5, -d * 2));
+      c.pitch += (-Math.atan(this.net.slope(c.path, c.s, c.dir)) - c.pitch) * Math.min(1, dt * 5);
+    }
+  }
+  /** Bus: Linienfortschritt, Halt an der Haltestelle (Türen auf, 8–14 s), Blinker beim Abfahren */
+  private busLogic(c: Car, dt: number, stop: (d: number) => void) {
+    const b = c.bus!, l = b.line;
+    const pr = this.lineDist(l, c.pos.x, c.pos.z, b.u - 15, b.u + 50); if (pr.d < 25) { b.u = Math.max(b.u, pr.u); b.lost = 0; } else b.lost += dt;
+    if (b.dwell > 0) {
+      b.dwell -= dt; b.doors = Math.min(1, b.doors + dt * 1.5); stop(0.01);
+      if (b.dwell < 1.2) b.doors = Math.max(0, b.doors - dt * 3);
+      if (b.dwell <= 0) { b.atStop = null; c.blink = -1; c.blinkT = 2.5; c.lcT = 0; }
+      return;
+    }
+    b.doors = Math.max(0, b.doors - dt * 2);
+    const st = l.stops[b.next]; if (!st) return;
+    const d = st.u - b.u;
+    if (d < -8) { b.next++; return; }
+    if (d < 50) {
+      // Halt in der rechten Spur auf Höhe der Haltestelle (Fahrzeugmitte = Halt)
+      const dd = d + 0; stop(dd - c.halfLen * 0.2);
+      if (dd < 2.5 && c.speed < 0.4) { b.dwell = 8 + this.r() * 6; b.atStop = st.n; b.next++; this.stats.busStops++; c.blink = 1; c.blinkT = 2; }
+    }
+  }
+
+  // ————————————————————————— Hauptschleife —————————————————————————
   update(dt: number, player: Vector3, playerCar: Car | null, playerSpeed: number, drive: DriveInput | null, people: Vector3[]) {
+    this.time += dt;
     this.updateGlow(player);
+    this.density(player);
+    this.registry();
     // Verkehr
     for (const c of this.cars) {
-      if (c.kind === 'player') continue;
+      if (c.kind === 'player' || c.dormant) continue;
       const dp = Vector3.Distance(c.pos, player);
-      if (c.kind === 'parked') { if (dp > 500) { c.kind = 'traffic'; this.putOnRoad(c, player.x, player.z, 150, 380); } continue; }
-      if (dp > 450 && !this.putOnRoad(c, player.x, player.z, 150, 380)) continue;
-      const f = c.fwd; let free = 99;
-      // free = Lücke zwischen Stoßstange und Hindernis (Fahrzeuglängen aus dem Modell)
-      const check = (p: Vector3, lat: number, half: number) => { const d = p.subtract(c.pos); const ahead = d.x * f.x + d.z * f.z; if (ahead < 0.5 || ahead > 16 + c.halfLen + half) return; const side = Math.abs(d.x * f.z - d.z * f.x); if (side < lat) free = Math.min(free, ahead - c.halfLen - half); };
-      for (const o of this.cars) if (o !== c) check(o.pos, c.halfW + o.halfW - 0.3, o.halfLen);
-      for (const o of this.police) check(o.pos, c.halfW + o.halfW - 0.3, o.halfLen);
-      check(player, 1.8, 0.4); for (const p of people) check(p, 1.2, 0.3);
-      const vmax = Math.max(8, Math.min(15, c.path.vmax / 3.6 * 0.75));
-      const target = c.stalled > 0 ? 0 : free < 1.2 ? 0 : free < 7.7 ? vmax * (free - 1.2) / 6.5 : vmax;
-      c.stalled -= dt;
-      c.speed += Math.max(-10 * dt, Math.min(3.5 * dt, target - c.speed));
-      c.s += c.dir * c.speed * dt;
-      if (c.s < 0 || c.s > c.path.len) { const [q, dir, s] = this.net.next(c.path, c.dir, this.r(), q => q.drive, true); c.path = q; c.dir = dir; c.s = s; }
-      const q = this.net.sample(c.path, c.s, c.dir, this.lane(c), this.smp);
-      c.pos.set(q.x, q.y, q.z);
-      let d = Math.atan2(q.dx, q.dz) - c.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      c.steer = Math.max(-0.5, Math.min(0.5, d * 2)); c.yaw += d * Math.min(1, dt * 5);
+      if (c.kind === 'parked') { if (c.body && dp < 200) this.restBody(c, dt); if (dp > 500) { c.kind = 'traffic'; this.respawn(c, player); } continue; }
+      if (dp > 450 || c.lost || (c.bus && (c.bus.lost > 20 || c.bus.u > c.bus.line.len - 25) && dp > this.viewDist)) { if (!this.respawn(c, player)) continue; }
+      if (c.body) this.restBody(c, dt);
+      else { this.aiStep(c, dt, people, player); engine(c.h, c.speed, Math.max(0, c.acc / 2), c.eng, dt); c.rpm = c.eng.rpm; c.gear = c.eng.gear; c.load = c.eng.load; }
       const vis = dp < this.viewDist; if (c.root.isEnabled() !== vis) c.root.setEnabled(vis);
-      if (vis) c.sync(dt);
+      if (vis) { c.sync(dt); if (c.bus) this.doors(c); }
     }
     // Blëtz fährt
-    if (playerCar && drive) { this.driveFree(playerCar, drive, dt, 30); playerCar.sync(dt); for (const p of people) if (Math.abs(playerCar.speed) > 3 && touches(playerCar, p)) this.onHitPerson?.(p, Math.abs(playerCar.speed)); }
+    if (playerCar && drive) {
+      this.driveFree(playerCar, { ...drive, handbrake: drive.handbrake ?? this.controls.handbrake }, dt, 60); playerCar.sync(dt);
+      for (const p of people) if (Math.abs(playerCar.speed) > 3 && touches(playerCar, p)) this.onHitPerson?.(p, Math.abs(playerCar.speed));
+    }
     // Polizei jagt
     let near: Car | null = null, nd = 1e9;
     for (const c of this.police) {
       if (c.kind === 'player') { continue; }
-      const to = player.subtract(c.pos), d = to.length();
-      let want = Math.atan2(to.x, to.z) - c.yaw; while (want > Math.PI) want -= 2 * Math.PI; while (want < -Math.PI) want += 2 * Math.PI;
-      if (c.stuck > 0) { c.stuck -= dt; this.driveFree(c, { throttle: -1, steer: Math.sign(want) }, dt, 8); }
-      else {
-        const slow = d < 9 ? Math.max(0, (d - 5) / 4) : 1;
-        this.driveFree(c, { throttle: slow > 0.1 ? slow : -0.6 * Math.sign(c.speed), steer: Math.max(-1, Math.min(1, -want * 2.2)) * (c.speed < 0 ? -1 : 1) }, dt, 24 + playerSpeed * 0.15);
-        if (Math.abs(c.speed) < 1 && d > 10) { c.bounce += dt; if (c.bounce > 1.5) { c.stuck = 1.2; c.bounce = 0; } }
-      }
-      if (d > 600) this.putOnRoad(c, player.x, player.z, 90, 220);
-      c.sync(dt); if (d < nd) { nd = d; near = c; }
+      const d = c.wreck ? Vector3.Distance(c.pos, player) : this.policeDrive(c, dt, player, playerSpeed);
+      if (c.body && c.body.upright < 0.3) c.wreck = true;
+      if (d > 600) { this.putOnRoad(c, player.x, player.z, 90, 220); this.ensureBody(c); }
+      c.sync(dt); if (d < nd && !c.wreck) { nd = d; near = c; }
     }
     // Blaulicht am nächsten Polizeiwagen
     this.sirenT += dt;
     if (near && nd < 150) { this.siren.position.copyFrom(near.pos).addInPlaceFromFloats(0, 2.6, 0); this.siren.intensity = 2.5; this.siren.diffuse = Math.floor(this.sirenT * 5) % 2 ? new Color3(0.1, 0.3, 1) : new Color3(1, 0.1, 0.1); }
     else this.siren.intensity = 0;
+    this.lights.update(dt, this.all.map(c => ({ root: c.root, braking: c.braking, blink: c.blink, lamps: c.lamps, visible: !c.dormant && c.root.isEnabled() && Vector3.DistanceSquared(c.pos, player) < 140 * 140 })));
+    this.debris.update(dt);
     return nd;
   }
+  /** Physik-Auto ohne Fahrer (nach Stoß, abgestellt): ausrollen lassen, danach wieder einfädeln oder liegen bleiben */
+  private restBody(c: Car, dt: number) {
+    const b = c.body!;
+    if (c.rest < 3 || b.v.lengthSquared() > 0.01) b.step(dt, { throttle: 0, steer: 0, handbrake: c.rest > 0.5 || c.kind === 'parked', assist: 0 }, this.env);
+    this.fromBody(c, dt, 0); c.braking = false; if (!c.wreck && c.kind === 'traffic') c.blink = 2;
+    for (const h of b.hits) if (h.speed > 7) this.debris.burst(h.point, h.normal, h.speed, c.pos.y);
+    if (b.v.length() < 0.25 && b.w.length() < 0.25) c.rest += dt; else c.rest = 0;
+    if (c.kind !== 'traffic' || c.rest < 2.5) return;
+    if (b.upright < 0.75) { c.wreck = true; return; } // auf dem Dach / Seite: bleibt liegen
+    const at = this.net.nearestDrive(c.pos.x, c.pos.y, c.pos.z, 3.5);
+    if (at && !at.p.foot && c.stalled <= 0) {
+      const f = c.fwd, dir: 1 | -1 = at.p.oneway || at.dx * f.x + at.dz * f.z >= 0 ? 1 : -1;
+      c.path = at.p; c.s = at.s; c.dir = dir; c.body = null; c.speed = 0; c.blink = 0; c.lane = 0; c.off = this.net.laneOffset(at.p, dir, 0); c.wreck = false; this.plan(c);
+    } else if (!at) c.wreck = true;
+  }
+  /** Bustüren: Türflügel (Knoten „tuer-<Tür><a|b>“, rechte Seite) erst 8 cm nach außen, dann 55 cm zur Seite schieben */
+  private doorNodes = new Map<Car, Array<{ n: TransformNode; x: number; z: number; s: number }>>();
+  private doors(c: Car) {
+    let d = this.doorNodes.get(c);
+    if (!d) { d = c.root.getChildTransformNodes(false).filter(n => n.name.startsWith('tuer-')).map(n => ({ n, x: n.position.x, z: n.position.z, s: n.name.endsWith('b') ? 1 : -1 })); this.doorNodes.set(c, d); }
+    const k = c.bus!.doors, out = Math.min(1, k * 4), slide = Math.max(0, (k - 0.25) / 0.75);
+    for (const t of d) { t.n.position.x = t.x - 0.08 * out; t.n.position.z = t.z + t.s * 0.55 * slide; }
+  }
+  /** Auto außer Sicht neu einsetzen */
+  private respawn(c: Car, player: Vector3) {
+    if (c.bus) return this.putOnLine(c, player.x, player.z, 150, 380);
+    return this.putOnRoad(c, player.x, player.z, 150, 380);
+  }
+  /** Anzahl aktiver Autos nach Tageszeit: überzählige außer Sicht schlafen legen, fehlende außer Sicht einsetzen */
+  private densT = 0;
+  private density(player: Vector3) {
+    this.densT -= 1; if (this.densT > 0) return; this.densT = 20;
+    const civil = this.cars.filter(c => !c.bus && c.kind === 'traffic'), want = Math.max(3, Math.round(civil.length * density(this.hour)));
+    let active = civil.filter(c => !c.dormant).length;
+    for (const c of civil) {
+      if (active > want && !c.dormant && !c.body && Vector3.Distance(c.pos, player) > this.viewDist) { c.dormant = true; c.root.setEnabled(false); active--; }
+      else if (active < want && c.dormant) { if (this.putOnRoad(c, player.x, player.z, Math.min(150, this.viewDist * 0.8), 380)) { c.dormant = false; active++; } }
+    }
+  }
+  /** Knoten-Verzeichnis: wer nähert sich, wer ist drin */
+  private registry() {
+    this.app.clear(); this.inside.clear();
+    for (const c of this.cars) {
+      if (c.dormant || c.body || c.kind !== 'traffic') continue;
+      if (c.man) { const l = this.inside.get(c.man.node) ?? []; l.push(c); this.inside.set(c.man.node, l); continue; }
+      if (!c.next) continue; const rem = this.remaining(c); if (rem > 50) continue;
+      const l = this.app.get(c.next.node) ?? []; l.push({ c, end: c.next.from, dist: Math.max(0, rem), v: c.speed, turn: c.next.turn }); this.app.set(c.next.node, l);
+    }
+  }
+
+  // ————————————————————————— Abfragen für andere Teams —————————————————————————
+  /**
+   * Für Fußgänger (src/npc): ist die Fahrbahn an (x, z) in den nächsten `secs` Sekunden frei?
+   * true, wenn kein Auto in 4 m Umkreis ist und keins mit Kurs auf den Punkt in weniger als secs ankommt.
+   */
+  crossingClear(x: number, z: number, secs = 4): boolean {
+    for (const c of this.all) {
+      if (c.dormant) continue; const dx = x - c.pos.x, dz = z - c.pos.z, d = Math.hypot(dx, dz); if (d < 4) return false; if (d > 80) continue;
+      const f = c.fwd, ahead = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
+      if (ahead > 0 && side < 4 && ahead / Math.max(c.speed, 0.5) < secs && c.speed > 0.5) return false;
+    }
+    return true;
+  }
+  /** Haltestellen aller Linien (Name, Lage, Linien) – z. B. für Karte/Missionen */
+  busStops(): Array<{ name: string; x: number; z: number; lines: string[] }> {
+    const m = new Map<string, { name: string; x: number; z: number; lines: string[] }>();
+    for (const l of this.lines) for (const s of l.stops) { const k = s.n + Math.round(s.x / 30) + ',' + Math.round(s.z / 30); const e = m.get(k) ?? { name: s.n, x: s.x, z: s.z, lines: [] }; if (!e.lines.includes(l.ref)) e.lines.push(l.ref); m.set(k, e); }
+    return [...m.values()];
+  }
+
+  /**
+   * Langzeitlauf ohne Darstellung (Prüfung: keine Staus/Verklemmungen): seconds Spielsekunden in Schritten von step,
+   * Spieler gedacht bei center. Ampeln laufen mit. Liefert Kennzahlen (längstes Warten eines Autos usw.).
+   */
+  simulate(seconds: number, center: Vector3, step = 0.1): SimStats {
+    const waitMax = new Map<Car, number>(), wait = new Map<Car, number>(); let vs = 0, n = 0, laneErr = 0, laneN = 0;
+    const s0 = { ...this.stats };
+    for (let t = 0; t < seconds; t += step) {
+      this.signals?.update(step); this.time += step; this.density(center); this.registry();
+      for (const c of this.cars) {
+        if (c.kind !== 'traffic' || c.dormant) continue;
+        if (Vector3.Distance(c.pos, center) > 450 || c.lost) this.respawn(c, center);
+        if (c.body) { this.restBody(c, step); continue; }
+        this.aiStep(c, step, [], new Vector3(1e6, 0, 1e6));
+        // nicht wegen Rot/Bus-Halt wartend: zählt als Warten
+        const red = c.next && c.next.node.signal && c.next.from.group >= 0 && this.signals && this.signals.state(c.next.from.group) !== 'g';
+        if (c.speed < 0.3 && !red && !(c.bus && c.bus.dwell > 0)) { const w = (wait.get(c) ?? 0) + step; wait.set(c, w); waitMax.set(c, Math.max(waitMax.get(c) ?? 0, w)); } else wait.set(c, 0);
+        vs += c.speed; n++;
+        // Rechtsverkehr: Versatz zur Wegmitte in Fahrtrichtung muss ≥ 0 sein (Zweirichtungsstraßen)
+        if (!c.man && !c.path.oneway && c.lcT <= 0) { laneN++; if (c.off < 0.2) laneErr++; }
+      }
+    }
+    let jamRa = 0; for (const c of this.cars) if (c.kind === 'traffic' && !c.dormant && c.path.t === 'ra' && (wait.get(c) ?? 0) > 30) jamRa++;
+    const ws = [...waitMax.values()];
+    return { seconds, cars: this.cars.filter(c => !c.dormant).length, maxWait: ws.length ? Math.max(...ws) : 0, stuck: ws.filter(w => w > 90).length, meanSpeed: n ? vs / n : 0, jamRa,
+      signalStops: this.stats.signalStops - s0.signalStops, busStops: this.stats.busStops - s0.busStops, laneErr: laneN ? laneErr / laneN : 0 };
+  }
 }
+
+// Bézier-Hilfen
+function bez(P: number[][], t: number) { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [0, 1, 2].map(k => a * P[0][k] + b * P[1][k] + c * P[2][k] + d * P[3][k]); }
+function bezD(P: number[][], t: number) { const u = 1 - t; return [0, 1, 2].map(k => 3 * u * u * (P[1][k] - P[0][k]) + 6 * u * t * (P[2][k] - P[1][k]) + 3 * t * t * (P[3][k] - P[2][k])); }
+function lutT(m: Man, u: number) { const l = m.lut; for (let i = 1; i < l.length; i++) if (l[i] >= u) { const f = (u - l[i - 1]) / Math.max(1e-6, l[i] - l[i - 1]); return (i - 1 + f) / (l.length - 1); } return 1; }
+function manDir(m: Man) { const d = bezD(m.P, lutT(m, m.u)), L = Math.hypot(d[0], d[2]) || 1; return new Vector3(d[0] / L, 0, d[2] / L); }
 
 /**
  * Stellplätze auf offenen Parkplätzen (OSM amenity=parking), Belegung ~65 %, nächstgelegene zuerst:

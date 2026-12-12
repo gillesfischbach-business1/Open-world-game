@@ -172,6 +172,13 @@ export const SPECS: Record<string, CarSpec> = {
     face: { lamp: L(-0.26, 0.06, [-0.84, -0.7], [-0.84, -0.7], 'bottom', 2), grille: { w: 0.72, wb: 0.72, y0: -0.6, y1: -0.06, frame: 'black', bars: 6 },
       intake: { w: 0.5, wb: 0.5, y0: 0.06, y1: 0.12 }, plateY: 0.1 },
     back: { lamp: L(0.0, 0.1, [-0.2, -0.1], [-0.2, -0.1], 'full'), plateY: 0.3 } },
+  // — Stadtbus (12 m Niederflur, große Seitenfenster, fast senkrechte Front mit großer Scheibe) —
+  stadtbus: { L: 12.0, W: 2.55, wheelR: 0.48, wheelBase: 5.9, axle: 0.35, ground: 0.3, topInset: 0.06, tireW: 0.3, corner: [0.25, 0.18], rake: [0.04, 0.0], bulge: [0.02, 0.0],
+    stations: [N(-6.0, 1.05, 2.9), N(-5.9, 1.05, 3.02), N(5.6, 1.05, 3.05), N(5.85, 1.0, 2.98), N(5.97, 0.92, 2.2), N(6.0, 0.85)],
+    ws: [5.86, 5.99], dlo: [-5.6, 5.55], seams: [5.5, 4.3, 0.6, -0.6], doors: 0, bumperBlack: true, rim: { type: 'truck', size: 0.6 }, strip: 'black',
+    face: { lamp: L(-0.3, 0.12, [-0.62, -0.48], [-0.62, -0.48], 'bottom', 2), grille: { w: 0.5, wb: 0.5, y0: -0.75, y1: -0.66, frame: 'black', bars: 2 },
+      intake: { w: 0.5, wb: 0.48, y0: 0.06, y1: 0.12 }, plateY: 0.14 },
+    back: { lamp: L(0.0, 0.1, [-1.6, -1.2], [-1.6, -1.2], 'full'), plateY: 0.3 } },
 };
 
 /** Lackfarben mit Häufigkeit (Straßenbild 2010–2020: viel Weiß, Schwarz, Grau, Silber) */
@@ -828,7 +835,7 @@ export const CIVIL_MODELS: Array<[string, number]> = [
   ['taxi', 1.5], ['delivery', 1.5], ['truck', 0.8], ['garbage-truck', 0.4], ['ambulance', 0.3],
 ];
 /** Modelle mit fester Farbe (werden nicht zufällig lackiert); Lkw-Kabine bleibt weiß */
-export const FIXED_PAINT = new Set(['police', 'taxi', 'ambulance', 'garbage-truck', 'truck']);
+export const FIXED_PAINT = new Set(['police', 'taxi', 'ambulance', 'garbage-truck', 'truck', 'bus']);
 
 /** Vorlagen aller Typen als AssetContainer (wie geladene Modelle) */
 export function buildCarTemplates(scene: Scene, SCALE: number): Map<string, AssetContainer> {
@@ -894,5 +901,25 @@ export function buildCarTemplates(scene: Scene, SCALE: number): Map<string, Asse
     patch(o.teile, B, (u, v) => B.sideAt(lerp(-2.1, 1.95, u), lerp(y - 0.09, y - 0.01, v)), 16, 1, 0.003, GLANZ, K.gelb, true);
     const t = B.topAt(-0.12, 0).p[1];
     cube(o.teile, -0.52, t + 0.0, -0.27, 0.52, t + 0.04, 0.02, MATT, K.kunststoff); cube(o.teile, -0.5, t + 0.04, -0.25, 0.5, t + 0.13, 0.0, BLAU, K.blau); }, M.white);
+  // Stadtbus: weiß mit blauem Band und dunklem Fensterband; Zielanzeige vorn; Türflügel als eigene Knoten (traffic.ts öffnet sie)
+  make('bus', 'stadtbus', (o, B) => {
+    patch(o.teile, B, (u, v) => B.sideAt(lerp(-5.85, 5.8, u), lerp(0.42, 0.78, v)), 24, 1, 0.003, GLANZ, K.blau, true);
+    const t = B.topAt(5.6, 0).p[1];
+    cube(o.teile, -0.95, t - 0.42, 5.9, 0.95, t - 0.12, 5.99, LINSE, K.schwarz); cube(o.teile, -0.9, t - 0.38, 5.985, 0.9, t - 0.16, 5.995, BLAU, [0.9, 0.5, 0.05]);
+    cube(o.teile, -1.1, 3.02, -4.5, 1.1, 3.28, 1.5, MATT, [0.75, 0.76, 0.78]); // Dachaufbau (Klima, Akkus)
+  }, M.white);
+  const bus = out.get('bus');
+  if (bus) {
+    const masse = bus.transformNodes.find(n => n.name === 'masse')!, hw = SPECS.stadtbus.W / 2;
+    // Türen auf der rechten Seite (−X): vorn und Mitte, je zwei Flügel
+    for (const [k, z0] of [[0, 4.35], [1, -0.6]] as const) for (const [leaf, dz] of [['a', 0], ['b', 0.6]] as const) {
+      const g = new MB(), z = z0 + dz;
+      cube(g, -hw - 0.035, 0.36, 0, -hw + 0.005, 2.72, 0.6, LINSE, [0.04, 0.05, 0.055]);
+      cube(g, -hw - 0.045, 0.36, 0, -hw - 0.03, 2.72, 0.05, MATT, K.kunststoff); cube(g, -hw - 0.045, 0.36, 0.55, -hw - 0.03, 2.72, 0.6, MATT, K.kunststoff);
+      cube(g, -hw - 0.045, 1.45, 0, -hw - 0.03, 1.5, 0.6, MATT, K.kunststoff);
+      const n = new TransformNode(`tuer-${k}${leaf}`, scene); n.parent = masse; n.position.set(0, 0, z); bus.transformNodes.push(n);
+      const m = g.build('bustuer', scene, M.parts, true)!; m.parent = n; bus.meshes.push(m); scene.removeMesh(m); scene.removeTransformNode(n);
+    }
+  }
   return out;
 }
