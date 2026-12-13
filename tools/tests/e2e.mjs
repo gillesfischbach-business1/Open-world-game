@@ -247,10 +247,15 @@ try {
   const inCafe = await C.page.evaluate(() => { const L = window.__letz, p = L.player.position; return { inside: L.cafe.inside(p.x, p.z), dist: Math.hypot(p.x - L.cafe.menuSpot.x, p.z - L.cafe.menuSpot.z) }; });
   check('Café: begehbar (durch die Tür hinein)', inCafe.inside, `${inCafe.inside ? 'drinnen' : 'draußen'}, ${inCafe.dist.toFixed(1)} m bis zur Speisekarte`);
   await C.page.evaluate(() => { const L = window.__letz, P = L.player, m = L.cafe.menuSpot; P.ctrl.setPosition(new P.position.constructor(m.x, P.position.y, m.z)); });
-  await C.page.waitForTimeout(800); await C.page.keyboard.press('KeyE'); await C.page.waitForTimeout(800);
+  // Auf Bilder warten statt auf Sekunden (CI rendert nur ~2–3 Bilder/s); E bis zu 5× drücken, bis die Karte offen ist
+  const cafeFrames = n => C.page.evaluate(n => new Promise(r => { let k = 0; const end = Date.now() + 60000; const f = () => (++k >= n || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
+  await cafeFrames(10);
+  for (let i = 0; i < 5; i++) {
+    await C.page.keyboard.press('KeyE'); await cafeFrames(10);
+    if (await C.page.evaluate(() => /Speisekaart/.test(document.querySelector('.talk.on')?.textContent ?? ''))) break;
+  }
   const menu = await C.page.evaluate(() => { const t = document.querySelector('.talk.on'); const n = t ? t.querySelectorAll('.ch button').length : 0; t?.querySelector('.ch button')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return { open: !!t && /Speisekaart/.test(t.textContent), n }; });
-  await C.page.waitForTimeout(500);
-  const ordered = await C.page.evaluate(() => [...document.querySelectorAll('.toast')].some(t => /Appetit/.test(t.textContent)));
+  const ordered = await C.page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /Appetit/.test(t.textContent)), null, { timeout: 60000, polling: 100 }).then(() => true, () => false);
   check('Café: Speisekarte mit E, Bestellung', menu.open && menu.n >= 6 && ordered, `Karte ${menu.open ? 'offen' : 'zu'}, ${menu.n} Knöpfe, Bestellung ${ordered ? 'bestätigt' : 'fehlt'}`);
   check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));
   await C.ctx.close();
