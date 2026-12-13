@@ -455,7 +455,8 @@ try {
   await G.page.evaluate(() => { const L = window.__letz; L.crime(4); L.traffic.setWanted(4, L.player.position); });
   await G.page.evaluate(() => new Promise(r => setTimeout(r, 300)));
   await G.page.evaluate(() => { const L = window.__letz, P = L.player, c = L.traffic.police[0]; if (c) { c.pos.copyFrom(P.position.add(P.forward.scale(14))); c.pos.y = P.position.y - 0.85; c.speed = 0; } });
-  await G.page.waitForFunction(() => window.__letz.cops.list.length > 0, null, { timeout: 90000, polling: 500 }).catch(() => {});
+  // Streifenwagen fahren über die Straßen heran (~25 s Spielzeit); langsame Rechner (CI ~2,6 Bilder/s) brauchen dafür Minuten
+  await G.page.waitForFunction(() => window.__letz.cops.list.length > 0, null, { timeout: 300000, polling: 1000 }).catch(() => {});
   const cops = await G.page.evaluate(() => window.__letz.cops.stats);
   check('Polizei steigt bei hoher Fahndung aus (zu Fuß)', cops.spawned >= 1, `${cops.spawned} Polizisten ausgestiegen`);
   // Hinweis im Auto: am E-Knopf statt mittig über dem Kennzeichen
