@@ -25,6 +25,9 @@
 | Fotos der Hochöfen und Gebäude als **Vorlage** (nicht im Spiel enthalten), u. a. „Belval, Héichuewen A“ von GilPe | [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 4.0 / CC0 (Fotos) |
 | Straßenfotos (Bahnhof, Rockhal, Hochöfen, Plätze, Maison du Savoir) als **Vorlage** (nicht im Spiel enthalten) | [Mapillary](https://www.mapillary.com) | CC-BY-SA 4.0 (Fotos) |
 | Luxemburgische Stimmen | denZLS/luxembourgish-male/female-vits-tts (Zenter fir d'Lëtzebuerger Sprooch, LOD-Daten) | CC BY-NC 4.0 |
+| Schrift „Anton“ (Titel Ladebildschirm, src/ui/fonts/anton-latin.woff2) – Copyright 2020 The Anton Project Authors, Lizenztext src/ui/fonts/OFL-Anton.txt | [Google Fonts](https://fonts.google.com/specimen/Anton) | SIL OFL 1.1 |
+| Schrift „Oswald“ (Tipps/Ladeanzeige, src/ui/fonts/oswald-latin.woff2) – Copyright 2016 The Oswald Project Authors, Lizenztext src/ui/fonts/OFL-Oswald.txt | [Google Fonts](https://fonts.google.com/specimen/Oswald) | SIL OFL 1.1 |
+| Ladebildschirm-Illustrationen (src/ui/loading/*.webp) – Bildschirmfotos aus dem eigenen Spiel, gemalt umgerechnet mit tools/ui/make_loading_art.py; keine fremden Bilder, Logos oder Schriften | eigene Arbeit | – |
 | Engine | Babylon.js | Apache 2.0 |
 | Physik | Havok für Babylon.js | MIT |
 

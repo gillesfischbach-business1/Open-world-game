@@ -700,6 +700,58 @@ try {
     await view(B.page, null); await B.ctx.close();
   }
   });
+
+  // ===================== Team LADEBILDSCHIRM (UX) =====================
+  // Collage aus gemalten Belval-Bildern: sofort aus dem HTML sichtbar, Bilder geladen, Layout Handy hoch + PC quer,
+  // keine Bewegung bei prefers-reduced-motion, echter Fortschritt, verschwindet nach dem Laden.
+  await section('Ladebildschirm', async () => {
+  const JS = /\/assets\/index-[^/]*\.js$/; // Spiel-Skript sperren → Ladebildschirm bleibt stehen (nur HTML/CSS wird geprüft)
+  const layout = () => { const r = e => { const b = document.querySelector(e)?.getBoundingClientRect(); return b && { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+    const imgs = [...document.querySelectorAll('#loading img')];
+    return { vw: innerWidth, vh: innerHeight, title: r('.ld-logo'), tip: r('.ld-tip'), prog: r('.ld-prog'), kick: r('.ld-kick'),
+      first: imgs.slice(0, 3).map(i => i.complete && i.naturalWidth > 0), all: imgs.map(i => i.complete && i.naturalWidth > 0), n: imgs.length,
+      font: document.fonts.check('40px Anton'), tipsOn: document.querySelectorAll('#ldtips li.on').length, vis: getComputedStyle(document.querySelector('.lc.k1')).opacity,
+      anim: getComputedStyle(document.querySelector('.lc.k1 img')).animationName };
+  };
+  const inside = (b, v) => b && b.l >= -1 && b.t >= -1 && b.r <= v.vw + 1 && b.b <= v.vh + 1;
+  const overlap = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  for (const [dev, opts] of [['Handy', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }], ['Desktop', { viewport: { width: 1280, height: 720 } }],
+    ['Handy quer', { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }]]) {
+    const ctx = await browser.newContext(opts), page = await ctx.newPage(); const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route(JS, r => r.abort());
+    await page.goto(BASE);
+    await page.waitForFunction(() => [...document.querySelectorAll('#loading img')].every(i => i.complete) && document.fonts.status === 'loaded', null, { timeout: 60000, polling: 250 }).catch(() => {});
+    const v = await page.evaluate(layout);
+    check(`Ladebildschirm (${dev}): erste Collage sofort sichtbar, Bilder geladen`, v.vis === '1' && v.first.every(Boolean) && v.all.every(Boolean), `${v.all.filter(Boolean).length}/${v.n} Bilder, Deckkraft ${v.vis}`);
+    check(`Ladebildschirm (${dev}): Titel, Tipp und Ladebalken im Bild, ohne Überlappung`, [v.title, v.tip, v.prog, v.kick].every(b => inside(b, v)) && !overlap(v.title, v.tip) && !overlap(v.tip, v.prog) && !overlap(v.title, v.prog),
+      `Titel ${Math.round(v.title?.w)}×${Math.round(v.title?.h)} bei ${Math.round(v.title?.l)},${Math.round(v.title?.t)}; Tipp bis ${Math.round(v.tip?.b)}; Balken ${Math.round(v.prog?.t)}–${Math.round(v.prog?.b)} (Fenster ${v.vw}×${v.vh})`);
+    check(`Ladebildschirm (${dev}): Titelschrift geladen, genau ein Tipp sichtbar, Zoom läuft`, v.font && v.tipsOn === 1 && v.anim === 'kb', `Schrift ${v.font}, Tipps ${v.tipsOn}, Animation ${v.anim}`);
+    await shot(page, `ladebildschirm_${dev === 'Handy' ? 'handy' : dev === 'Desktop' ? 'desktop' : 'handy_quer'}.png`);
+    if (dev === 'Desktop') { // zweite Collage (nach 8 s) – zeigt den Wechsel
+      await page.waitForTimeout(9000); await shot(page, 'ladebildschirm_desktop_2.png');
+    }
+    check(`Ladebildschirm (${dev}): keine Fehler`, errors.length === 0, errors.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+  // Barrierefreiheit: weniger Bewegung → kein Zoomen
+  { const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' }), page = await ctx.newPage();
+    await page.route(JS, r => r.abort()); await page.goto(BASE);
+    const a = await page.evaluate(() => ({ img: getComputedStyle(document.querySelector('.lc.k1 img')).animationName, grain: getComputedStyle(document.querySelector('.ld-grain')).animationName }));
+    check('Ladebildschirm: prefers-reduced-motion → kein Zoomen, kein Kornflimmern', a.img === 'none' && a.grain === 'none', `Bild ${a.img}, Korn ${a.grain}`);
+    await ctx.close(); }
+  // echtes Laden: Prozentanzeige folgt dem Fortschritt, Bildschirm verschwindet danach
+  { const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } }), page = await ctx.newPage();
+    await page.addInitScript(() => { window.__ldMax = 0; document.addEventListener('DOMContentLoaded', () => { const p = document.getElementById('ldpct');
+      new MutationObserver(() => { window.__ldMax = Math.max(window.__ldMax, parseInt(p.textContent) || 0); }).observe(p, { childList: true, characterData: true, subtree: true }); }); });
+    await page.goto(BASE + '?webgl&q=low');
+    await page.waitForFunction(() => window.__letz, null, { timeout: 240000, polling: 1000 });
+    const gone = await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 30000, polling: 250 }).then(() => true).catch(() => false);
+    const max = await page.evaluate(() => window.__ldMax);
+    check('Ladebildschirm: Fortschritt bis 100 %, danach entfernt', gone && max === 100, `höchster Wert ${max} %, entfernt ${gone}`);
+    await ctx.close(); }
+  });
+  // ===================== Ende Team LADEBILDSCHIRM =====================
 } finally {
   await browser.close(); server.close();
   const failed = results.filter(r => !r.ok);

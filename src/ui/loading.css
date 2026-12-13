@@ -1,0 +1,122 @@
+/* Ladebildschirm: Collagen aus gemalten Belval-Bildern (Comic-/Plakatstil), schräge Schnitte, langsames Zoomen.
+   Alles hier läuft als CSS-Animation (Deckkraft/Verschieben) – das bleibt flüssig, auch während das Spiel-Skript
+   den Hauptfaden blockiert. Bilder: src/ui/loading/*.webp (erzeugt mit tools/ui/make_loading_art.py). */
+@font-face { font-family: 'Anton'; src: url('./fonts/anton-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Oswald'; src: url('./fonts/oswald-latin.woff2') format('woff2'); font-weight: 200 700; font-display: swap; }
+
+#loading {
+  --T: 24s;            /* ein Umlauf (3 Collagen × 8 s) */
+  --ink: #0c0a08; --cream: #f2e8d3; --ochre: #d9b06a; --volt: #ffcf3a;
+  position: fixed; inset: 0; z-index: 10; overflow: hidden; background: var(--ink); color: var(--cream);
+  transition: opacity .8s ease, transform .8s ease; font-family: 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+}
+#loading.out { opacity: 0; transform: scale(1.03); pointer-events: none; }
+
+/* ---------- Collagen ---------- */
+.lc { position: absolute; inset: 0; opacity: 0; animation: lc-fade var(--T) linear infinite; will-change: opacity; }
+.lc.k1 { opacity: 1; }
+.lc.k2 { animation-delay: -16s; }
+.lc.k3 { animation-delay: -8s; }
+@keyframes lc-fade { 0% { opacity: 1 } 28% { opacity: 1 } 32% { opacity: 0 } 96% { opacity: 0 } 100% { opacity: 1 } }
+
+.pn { position: absolute; inset: 0; clip-path: var(--cl); overflow: hidden; }
+.pn img {
+  position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); object-fit: cover;
+  object-position: var(--op, 50% 50%); transform-origin: var(--to, 50% 50%); will-change: transform;
+  animation: kb var(--T) linear infinite; animation-delay: inherit;
+}
+.lc.k2 .pn img { animation-delay: -16s; }
+.lc.k3 .pn img { animation-delay: -8s; }
+/* Ken-Burns: während die Collage sichtbar ist langsam heranfahren, danach (unsichtbar) zurück */
+@keyframes kb { 0% { transform: scale(1.04) } 33% { transform: scale(1.16) translate(var(--kx, 0), var(--ky, 0)) } 34%, 100% { transform: scale(1.04) } }
+/* Leuchtstreifen im Schnitt (Blitz-Gelb) */
+.gut { position: absolute; inset: 0; clip-path: var(--cl); background: var(--volt); opacity: .9; }
+/* innere Schattenkante jedes Feldes – wirkt wie gedruckt */
+.pn::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px rgba(12,10,8,.9), inset 0 0 60px rgba(12,10,8,.55); pointer-events: none; }
+
+/* Querformat (PC, Handy quer): 3 Felder – groß links, zwei rechts übereinander */
+.lc3 .a { --cl: polygon(0 0, 61% 0, 53% 100%, 0 100%); --x: 0; --y: 0; --w: 61%; --h: 100%; }
+.lc3 .b { --cl: polygon(61.9% 0, 100% 0, 100% 47%, 57.6% 53.4%); --x: 57%; --y: 0; --w: 43%; --h: 54%; }
+.lc3 .c { --cl: polygon(57.5% 55%, 100% 48.6%, 100% 100%, 53.9% 100%); --x: 53.5%; --y: 48.5%; --w: 46.5%; --h: 51.5%; }
+.lc3 .gut { --cl: polygon(61.3% 0, 61.6% 0, 53.6% 100%, 53.3% 100%); }
+/* gespiegelt: großes Feld rechts (Titel unten links verdeckt dann nur die kleinen Felder) */
+.lc3.mir .a { --cl: polygon(39% 0, 100% 0, 100% 100%, 47% 100%); --x: 39%; --w: 61%; }
+.lc3.mir .b { --cl: polygon(0 0, 38.1% 0, 42.4% 53.4%, 0 47%); --x: 0; --w: 43%; }
+.lc3.mir .c { --cl: polygon(0 48.6%, 42.5% 55%, 46.1% 100%, 0 100%); --x: 0; --w: 46.5%; }
+.lc3.mir .gut { --cl: polygon(38.4% 0, 38.7% 0, 46.7% 100%, 46.4% 100%); }
+/* 2 Felder, schräger Schnitt */
+.lc2 .a { --cl: polygon(0 0, 72% 0, 60% 100%, 0 100%); --x: 0; --y: 0; --w: 72%; --h: 100%; }
+.lc2 .b { --cl: polygon(72.9% 0, 100% 0, 100% 100%, 60.9% 100%); --x: 60.5%; --y: 0; --w: 39.5%; --h: 100%; }
+.lc2 .gut { --cl: polygon(72.3% 0, 72.6% 0, 60.6% 100%, 60.3% 100%); }
+/* gespiegelt: großes Feld rechts */
+.lc2.mir .a { --cl: polygon(36% 0, 100% 0, 100% 100%, 48% 100%); --x: 36%; --w: 64%; }
+.lc2.mir .b { --cl: polygon(0 0, 35.1% 0, 47.1% 100%, 0 100%); --x: 0; --w: 47.5%; }
+.lc2.mir .gut { --cl: polygon(35.4% 0, 35.7% 0, 47.7% 100%, 47.4% 100%); }
+
+/* Hochformat (Handy): Felder übereinander, Schnitte schräg nach oben */
+@media (orientation: portrait) {
+  .lc3 .a, .lc3.mir .a { --cl: polygon(0 0, 100% 0, 100% 44%, 0 50%); --x: 0; --y: 0; --w: 100%; --h: 50%; }
+  .lc3 .b, .lc3.mir .b { --cl: polygon(0 51.3%, 100% 45.3%, 100% 72%, 0 76%); --x: 0; --y: 45%; --w: 100%; --h: 31%; }
+  .lc3 .c, .lc3.mir .c { --cl: polygon(0 77.3%, 100% 73.3%, 100% 100%, 0 100%); --x: 0; --y: 73%; --w: 100%; --h: 27%; }
+  .lc3 .gut, .lc3.mir .gut { --cl: polygon(0 50.45%, 100% 44.45%, 100% 44.85%, 0 50.85%); }
+  .lc2 .a, .lc2.mir .a { --cl: polygon(0 0, 100% 0, 100% 52%, 0 60%); --x: 0; --y: 0; --w: 100%; --h: 60%; }
+  .lc2 .b, .lc2.mir .b { --cl: polygon(0 61.3%, 100% 53.3%, 100% 100%, 0 100%); --x: 0; --y: 53%; --w: 100%; --h: 47%; }
+  .lc2 .gut, .lc2.mir .gut { --cl: polygon(0 60.45%, 100% 52.45%, 100% 52.85%, 0 60.85%); }
+  .pn img { object-position: var(--opp, var(--op, 50% 50%)); }
+}
+
+/* ---------- Bildschicht: Vignette, Abdunklung für Schrift, Filmkorn ---------- */
+.ld-shade { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(130% 100% at 50% 45%, transparent 55%, rgba(8,6,4,.6) 100%),
+              linear-gradient(to top, rgba(10,8,6,.92) 0, rgba(10,8,6,.55) 22%, transparent 42%); }
+.ld-grain { position: absolute; inset: -60px; pointer-events: none; opacity: .14;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .4 0 0 0 1.6 -.5'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain .9s steps(6) infinite; will-change: transform; }
+@keyframes grain { 0% { transform: translate(0, 0) } 20% { transform: translate(-23px, 17px) } 40% { transform: translate(31px, -9px) } 60% { transform: translate(-11px, -29px) } 80% { transform: translate(19px, 27px) } 100% { transform: translate(0, 0) } }
+
+/* ---------- Titel, Tipps, Ladeanzeige ---------- */
+.ld-ui { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 clamp(18px, 3.4vw, 52px) calc(clamp(16px, 2.6vh, 30px) + var(--safe-b, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 14px; pointer-events: none; }
+.ld-title { min-width: 0; }
+.ld-kick { display: flex; align-items: center; gap: .9em; font: 500 clamp(11px, 1.05vw, 14px)/1 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .34em; text-transform: uppercase; color: var(--cream); margin-bottom: .55em; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.ld-kick::before { content: ''; flex: none; width: 2.4em; height: 3px; background: var(--volt); }
+.ld-logo { margin: 0; font: 400 clamp(44px, 7.4vw, 118px)/1.12 'Anton', Impact, 'Arial Narrow', sans-serif; letter-spacing: .01em; color: var(--cream); white-space: nowrap;
+  text-shadow: .045em .05em 0 var(--ink), 0 0 .5em rgba(0,0,0,.45); }
+.ld-logo b { font-weight: 400; color: var(--volt); }
+.ld-tip { position: fixed; top: calc(clamp(14px, 2.6vh, 28px) + var(--safe-t, 0px)); right: clamp(18px, 3.4vw, 52px); width: min(34vw, 440px);
+  background: rgba(12,10,8,.84); border-left: 4px solid var(--volt); padding: 12px 16px 13px; min-height: 6.6em; box-shadow: 6px 6px 0 rgba(0,0,0,.5); }
+.ld-tip h3 { margin: 0 0 6px; font: 600 11px/1 'Oswald', sans-serif; letter-spacing: .26em; color: var(--volt); text-transform: uppercase; }
+.ld-tip ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.ld-tip li { grid-area: 1 / 1; opacity: 0; transition: opacity .6s ease; }
+.ld-tip li.on { opacity: 1; }
+.ld-tip li b { display: block; font: 500 clamp(14px, 1.2vw, 16px)/1.32 'Oswald', system-ui, sans-serif; color: var(--cream); }
+.ld-tip li i { display: block; margin-top: 4px; font: 300 clamp(12.5px, 1vw, 14px)/1.3 'Oswald', system-ui, sans-serif; font-style: normal; color: rgba(242,232,211,.66); }
+.ld-prog { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; font: 500 12px/1 'Oswald', sans-serif; letter-spacing: .2em; text-transform: uppercase; color: rgba(242,232,211,.75); }
+.ld-prog .bar { flex: 1; height: 3px; background: rgba(242,232,211,.16); overflow: hidden; position: relative; }
+.ld-prog .bar i { display: block; height: 100%; width: 0; background: var(--volt); box-shadow: 0 0 10px rgba(255,207,58,.7); transition: width .25s; }
+/* solange noch kein Fortschritt gemeldet wurde (Spiel-Skript lädt): sanfter Lauf-Schimmer */
+.ld-prog.wait .bar::after { content: ''; position: absolute; top: 0; bottom: 0; width: 18%; background: linear-gradient(90deg, transparent, rgba(255,207,58,.55), transparent); animation: ld-wait 1.6s ease-in-out infinite; }
+@keyframes ld-wait { from { left: -18% } to { left: 100% } }
+#ldtxt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; opacity: .8; }
+#ldpct { min-width: 3.2em; text-align: right; color: var(--volt); font-weight: 600; }
+
+@media (orientation: portrait) {
+  .ld-shade { background: radial-gradient(150% 100% at 50% 40%, transparent 55%, rgba(8,6,4,.6) 100%),
+              linear-gradient(to top, rgba(10,8,6,.95) 0, rgba(10,8,6,.7) 26%, transparent 46%); }
+  .ld-tip { position: static; width: auto; min-height: 7.4em; }
+  .ld-logo { font-size: clamp(40px, 13.6vw, 84px); }
+  .ld-kick { font-size: 11px; letter-spacing: .26em; }
+  #ldtxt { max-width: 50vw; }
+}
+/* niedrige Querformat-Fenster (Handy quer): Tipp schmaler, Titel kleiner */
+@media (orientation: landscape) and (max-height: 480px) {
+  .ld-logo { font-size: clamp(34px, 6.4vw, 64px); }
+  .ld-tip { min-height: 0; padding: 8px 12px; width: min(40vw, 380px); }
+  .ld-tip li b { font-size: 13px; } .ld-tip li i { font-size: 11.5px; margin-top: 2px; }
+}
+/* Barrierefreiheit: keine Bewegung – kein Zoomen, kein Kornflimmern; Wechsel nur als Blende */
+@media (prefers-reduced-motion: reduce) {
+  .pn img { animation: none; transform: scale(1.04); }
+  .ld-grain { animation: none; }
+  .ld-prog.wait .bar::after { animation: none; display: none; }
+}
