@@ -11,8 +11,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    # Der Test ist groß geworden (>100 Prüfungen): in 4 Teilen parallel, jeder Teil für sich unter der Zeitgrenze
+    name: Gesamttest (${{ matrix.teil }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: ['Desktop,Steuerung', 'Luxemburg,Nacht,Handy', 'Ton,Spielgefühl,Optik', 'Verkehr,Bletz']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,10 +31,15 @@ jobs:
         run: |
           npm i --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
-      - name: Gesamttest
-        run: npm test
+      - name: Gerätestufen (Einheitstest)
+        if: matrix.teil == 'Desktop,Steuerung'
+        run: node --test tools/devicetest/tiers.test.mjs
+      - name: Gesamttest (Teil)
+        run: node tools/tests/e2e.mjs
+        env:
+          NUR: ${{ matrix.teil }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Testbericht
+          name: Testbericht-${{ strategy.job-index }}
           path: test-out/
