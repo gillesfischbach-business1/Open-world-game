@@ -640,8 +640,12 @@ try {
   });
   if (gi.fehler) check('Parkhaus: begehbar', false, gi.fehler);
   else {
-    await frames(15); await V.page.keyboard.down('KeyW'); await frames(150); await V.page.keyboard.up('KeyW'); await frames(5);
-    const ins = await V.page.evaluate(() => { const L = window.__letz, G = L.garages[0], p = L.player.position; return { inside: G.inside(p.x, p.z), lv: G.levelAt(p.y - 0.5) }; });
+    // laufen, bis drinnen (höchstens 6 × 70 Bilder): langsame Rechner machen große Zeitschritte
+    const insideNow = () => V.page.evaluate(() => { const L = window.__letz, G = L.garages[0], p = L.player.position; return { inside: G.inside(p.x, p.z), lv: G.levelAt(p.y - 0.5) }; });
+    await frames(15); await V.page.keyboard.down('KeyW');
+    for (let k = 0; k < 6; k++) { await frames(70); const q = await insideNow(); if (q.inside && q.lv === 0) { await frames(20); break; } }
+    await V.page.keyboard.up('KeyW'); await frames(5);
+    const ins = await insideNow();
     check('Parkhaus: Blëtz läuft hinein (Ebene 0)', ins.inside && ins.lv === 0, `${ins.inside ? 'drinnen' : 'draußen'}, Ebene ${ins.lv}`);
     await shot(V.page, 'verkehr_parkhaus_innen.png');
   }
