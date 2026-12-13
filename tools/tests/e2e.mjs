@@ -156,10 +156,12 @@ try {
 
   // Verkehr fährt
   const carMove = await A.page.evaluate(async () => {
-    const cs = window.__letz.traffic.cars.filter(c => c.kind === 'traffic').slice(0, 10), a = cs.map(c => c.pos.clone());
-    await new Promise(r => setTimeout(r, 4000)); return Math.max(...cs.map((c, i) => c.pos.subtract(a[i]).length()));
+    // nur wache Autos (Dichte nach Tageszeit: schlafende stehen versteckt); nach Bildern warten, nicht nach Sekunden
+    const cs = window.__letz.traffic.cars.filter(c => c.kind === 'traffic' && !c.dormant && c.root.isEnabled()).slice(0, 10), a = cs.map(c => c.pos.clone());
+    await new Promise(r => { let n = 0; const end = Date.now() + 60000; const f = () => (++n >= 30 || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); });
+    return { n: cs.length, d: Math.max(0, ...cs.map((c, i) => c.pos.subtract(a[i]).length())) };
   });
-  check('Verkehr: Autos fahren', carMove > 0.2, `weitestes Auto ${carMove.toFixed(2)} m in 4 s`);
+  check('Verkehr: Autos fahren', carMove.d > 0.2, `weitestes von ${carMove.n} wachen Autos ${carMove.d.toFixed(2)} m in 30 Bildern`);
   // Fahrzeugvielfalt: 15 zivile Bauformen + Sonderfahrzeuge, auf der Straße gemischt
   const fleet = await A.page.evaluate(() => { const T = window.__letz.traffic; return { vorlagen: T.tpl.size, aufStrasse: new Set(T.cars.map(c => c.model)).size }; });
   check('Autos: mindestens 15 zivile Modelle + Sonderfahrzeuge', fleet.vorlagen >= 20, `${fleet.vorlagen} Vorlagen`);
