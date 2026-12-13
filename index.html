@@ -3,14 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0e1116">
+<meta name="theme-color" content="#0c0a08">
 <title>Lëtz Adventures</title>
+<link rel="preload" href="./src/ui/fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./src/ui/style.css">
+<link rel="stylesheet" href="./src/ui/loading.css">
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="hud"></div>
-<div id="loading"><div class="ld"><div class="logo">LËTZ <b>ADVENTURES</b></div><div class="sub">Belval · Minett · Lëtzebuerg</div><div class="bar"><i id="ldbar"></i></div><div id="ldtxt">Lueden…</div></div></div>
+<!-- Ladebildschirm: erste Collage sofort aus dem HTML, die anderen laden mit niedriger Priorität nach (Bilder: tools/ui/make_loading_art.py) -->
+<div id="loading" aria-busy="true">
+  <div class="lc lc3 mir k1" aria-hidden="true">
+    <div class="pn a"><img src="./src/ui/loading/bletz.webp" alt="" fetchpriority="high" style="--op:50% 60%;--opp:30% 60%;--to:35% 60%;--kx:1.5%;--ky:-1%"></div>
+    <div class="pn b"><img src="./src/ui/loading/hochofen.webp" alt="" style="--op:55% 35%;--to:50% 30%;--kx:-1%;--ky:1.5%"></div>
+    <div class="pn c"><img src="./src/ui/loading/rockhal.webp" alt="" style="--op:60% 45%;--to:70% 50%;--kx:-2%;--ky:0"></div>
+    <div class="gut"></div>
+  </div>
+  <div class="lc lc2 k2" aria-hidden="true">
+    <div class="pn a"><img src="./src/ui/loading/jagd.webp" alt="" fetchpriority="low" decoding="async" style="--op:50% 50%;--opp:60% 50%;--to:55% 55%;--kx:-1%;--ky:0"></div>
+    <div class="pn b"><img src="./src/ui/loading/uni.webp" alt="" fetchpriority="low" decoding="async" style="--op:50% 30%;--to:50% 20%;--kx:0;--ky:2%"></div>
+    <div class="gut"></div>
+  </div>
+  <div class="lc lc2 mir k3" aria-hidden="true">
+    <div class="pn a"><img src="./src/ui/loading/portrait.webp" alt="" fetchpriority="low" decoding="async" style="--op:50% 50%;--opp:50% 75%;--to:50% 65%;--kx:0;--ky:-1%"></div>
+    <div class="pn b"><img src="./src/ui/loading/nacht.webp" alt="" fetchpriority="low" decoding="async" style="--op:35% 40%;--opp:35% 30%;--to:40% 40%;--kx:1.5%;--ky:0"></div>
+    <div class="gut"></div>
+  </div>
+  <div class="ld-shade"></div>
+  <div class="ld-grain"></div>
+  <div class="ld-ui">
+    <div class="ld-title">
+      <div class="ld-kick">Belval · Minett · Lëtzebuerg</div>
+      <h1 class="ld-logo">LËTZ <b>ADVENTURES</b></h1>
+    </div>
+    <div class="ld-tip">
+      <h3>Gutt ze wëssen · Gut zu wissen</h3>
+      <ul id="ldtips">
+        <li class="on"><b>Den Héichuewe B war dee leschten am ganze Land: am August 1997 gouf hei fir d'lescht Eisen ofgestach.</b><i>Hochofen B war der letzte im ganzen Land: Im August 1997 wurde hier zum letzten Mal Eisen abgestochen.</i></li>
+        <li><b>D'Rockhal huet 2005 opgemaach – hei spillen déi gréisste Concerten am Land.</b><i>Die Rockhal hat 2005 eröffnet – hier finden die größten Konzerte im Land statt.</i></li>
+        <li><b>Léier d'Leit kennen, entdeck d'Stad, huel der en Auto – mee pass op: d'Police kuckt no.</b><i>Lerne die Leute kennen, entdecke die Stadt, nimm dir ein Auto – aber Vorsicht: die Polizei schaut hin.</i></li>
+        <li><b>D'Uni Lëtzebuerg gouf 2003 gegrënnt a sëtzt zanter 2015 hei an der Maison du Savoir.</b><i>Die Uni Luxemburg wurde 2003 gegründet und sitzt seit 2015 hier in der Maison du Savoir.</i></li>
+        <li><b>Den Héichuewen A ass ronn 80 Meter héich, de B souguer 93 Meter.</b><i>Hochofen A ist rund 80 Meter hoch, Hochofen B sogar 93 Meter.</i></li>
+        <li><b>D'Stroossen hei ronderëm heeschen Avenue du Rock'n'Roll, Boulevard du Jazz an Avenue du Blues. Kee Witz.</b><i>Die Straßen hier heißen Avenue du Rock'n'Roll, Boulevard du Jazz und Avenue du Blues. Kein Witz.</i></li>
+        <li><b>Zanter dem 1. Mäerz 2020 ass den ëffentlechen Transport zu Lëtzebuerg gratis – Zuch, Bus an Tram.</b><i>Seit dem 1. März 2020 ist der öffentliche Verkehr in Luxemburg kostenlos – Zug, Bus und Tram.</i></li>
+        <li><b>An der Möllerei gouf fréier d'Äerz fir den Héichuewen gemëscht. Zanter 2018 ass hei d'Bibliothéik vun der Uni.</b><i>In der Möllerei wurde früher das Erz für den Hochofen gemischt. Seit 2018 ist hier die Bibliothek der Uni.</i></li>
+      </ul>
+    </div>
+    <div class="ld-prog wait"><span id="ldtxt">Lueden…</span><div class="bar"><i id="ldbar"></i></div><span id="ldpct">0 %</span></div>
+  </div>
+</div>
+<script>
+// Ladebildschirm ohne Spiel-Skript: Tipps wechseln, Prozentanzeige folgt dem Balken (main.ts setzt nur #ldbar/#ldtxt)
+(function () {
+  var L = document.getElementById('loading'), tips = document.querySelectorAll('#ldtips li'), bar = document.getElementById('ldbar'), pct = document.getElementById('ldpct');
+  var i = Math.floor(Math.random() * tips.length);
+  tips.forEach(function (t, k) { t.classList.toggle('on', k === i); });
+  var iv = setInterval(function () { if (!document.body.contains(L)) return clearInterval(iv); tips[i].classList.remove('on'); i = (i + 1) % tips.length; tips[i].classList.add('on'); }, 8000);
+  new MutationObserver(function () { var w = parseFloat(bar.style.width) || 0; pct.textContent = Math.round(w) + ' %'; if (w > 0) pct.parentNode.classList.remove('wait'); })
+    .observe(bar, { attributes: true, attributeFilter: ['style'] });
+})();
+</script>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>
