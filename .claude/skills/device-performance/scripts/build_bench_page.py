@@ -65,7 +65,7 @@ html, body {{ height: 100%; background: var(--ink); color: var(--paper); }}
 {''.join(f'<script type="module" crossorigin src="{j}"></script>' for j in js)}
 """
 open('page.html', 'w').write(page); os.remove('index.html')
-CT = {'.wasm': 'application/wasm', '.webp': 'image/webp', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain', '.gltf': 'application/json'}
+CT = {'.wasm': 'application/wasm', '.webp': 'image/webp', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain', '.gltf': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg'}
 files = sorted((os.path.join(d, f)[2:] for d, _, fs in os.walk('.') for f in fs if f != 'page.html'))
 parts, cur, size = [], [], 0
 for p in files:
