@@ -677,6 +677,12 @@ try {
       const fx = Math.sin(yaw + v.a), fz = Math.cos(yaw + v.a);
       c.position.set(r.position.x + fx * v.d, r.position.y + v.h, r.position.z + fz * v.d); c.setTarget(r.position.add(new r.position.constructor(0, v.t, 0))); });
   }, v);
+  const page_mark = pg => pg.evaluate(() => { const L = window.__letz, b = L.player.bletz, body = L.scene.getMeshByName('bletz_koerper');
+    let rest = 0, charged = 0;
+    for (let i = 0; i < 30; i++) { b.animate(1 / 60, 0, true, {}); rest = Math.max(rest, b.markGlow()); }
+    for (let i = 0; i < 30; i++) { b.animate(1 / 60, 0, true, { charge: 1 }); charged = Math.max(charged, b.markGlow()); }
+    b.animate(1 / 60, 0, true, {});
+    return { tex: body?.material?.emissiveTexture?.name ?? null, uv: !!body?.isVerticesDataPresent('uv'), parts: b.meshes.length, rest, charged }; });
   for (const dev of ['Desktop', 'Handy']) {
     const B = dev === 'Desktop' ? await open('webgl&q=high&h=13')
       : await open('webgl', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
@@ -696,6 +702,11 @@ try {
       const before = b.pose(); for (let i = 0; i < 20; i++) b.animate(1 / 60, 6, true, {});
       const after = b.pose(); return { swing: Math.max(...after.map((a, i) => Math.abs(a - before[i]))) }; });
     check(`Blëtz (${dev}): Beine bewegen sich beim Laufen`, anim.swing > 0.1, `Schwung ${anim.swing.toFixed(2)} rad`);
+    // Blitz-Zeichnung gehört zum Fell (Textur über Körper-UV, kein eigenes Netz) und pulsiert beim Laden des Donnerblitzes
+    const mark = await page_mark(B.page);
+    check(`Blëtz (${dev}): Blitz-Zeichnung im Fell (kein Extra-Netz), pulsiert beim Laden`,
+      mark.tex && mark.uv && mark.parts <= 4 && mark.charged > mark.rest * 1.8,
+      `Textur ${mark.tex}, UV ${mark.uv}, ${mark.parts} Teile, Leuchten ruhig ${mark.rest.toFixed(2)} / Laden bis ${mark.charged.toFixed(2)}`);
     check(`Blëtz (${dev}): keine Fehler`, B.errors.length === 0, B.errors.slice(0, 2).join(' | '));
     const tag = dev === 'Desktop' ? 'desktop' : 'handy';
     await frames(B.page, 3); await shot(B.page, `bletz_spiel_${tag}.png`);

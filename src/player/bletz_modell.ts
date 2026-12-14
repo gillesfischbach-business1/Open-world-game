@@ -4,7 +4,8 @@
  *   Distanzfeld weich verschmolzen (wie Knetmasse, aber glatt) und mit „Surface Nets“ zu einem Dreiecksnetz gemacht.
  * - Jeder Eckpunkt bekommt Fellfarbe (Bauch hell, Mähne rostrot, Nase dunkel …) und Knochen-Gewichte (Skinning),
  *   damit sich Beine, Hals, Kopf und Schwanz weich biegen statt als einzelne Teile zu wackeln.
- * - Leucht-Strähnen (Mähne, Stirnlocke, Schwanzquaste, Blitz-Zeichnung) als zweites Netz mit denselben Knochen.
+ * - Leucht-Strähnen (Mähne, Stirnlocke, Schwanzquaste) als zweites Netz mit denselben Knochen.
+ * - Blitz-Zeichnung als Teil des Fells (UV-Abwicklung + Leucht-Textur, siehe „Fell-Zeichnung“).
  * Maße in Metern, Füße auf y = 0, Blick nach +z. Ruhehaltung = Stand.
  */
 export type V3 = [number, number, number];
@@ -247,6 +248,104 @@ function noise3(x: number, y: number, z: number) {
 }
 const lin = (c: number) => Math.pow(c, 2.2);
 
+// ---------------- Fell-Zeichnung (Blitz) ----------------
+/**
+ * Die Blitz-Zeichnung ist Teil des Fells, kein eigenes Netz: Jeder Körper-Eckpunkt bekommt eine Zylinder-Abwicklung
+ * um die Rumpfachse als UV (s = Winkel × Radius, z = Länge, in Metern). In dieser Ebene sind die Blitze als scharfe
+ * Vielecke gezeichnet (Rückenblitz mit Ästen über die Flanken, wie verzweigter Blitz). Daraus entstehen
+ * 1. eine kleine Leucht-Textur (scharfe Kante, heller Kern, weicher Glutsaum) für das Fell-Material und
+ * 2. eine weiche Aufhellung der Fellfarbe je Eckpunkt (goldener Grund, auch im Schatten lesbar).
+ * Die Zeichnung liegt damit exakt auf der Haut, biegt sich mit den Knochen und kann nicht flimmern.
+ */
+export const MARK = {
+  /** Rumpfachse (Höhe), Bezugsradius für s, Textur-Bereich in s und z */
+  yc: 0.64, r0: 0.21, s0: -0.48, s1: 0.48, z0: -0.56, z1: 0.3,
+  /** Texturgröße (Kantenlänge, Pixel ≈ 4 mm) */ size: 256,
+};
+/** Winkel um die Rumpfachse (0 = Rücken oben, ±π/2 = Flanken) */
+const markAngle = (x: number, y: number) => Math.atan2(x, y - MARK.yc);
+const deg = (a: number) => (a * Math.PI / 180) * MARK.r0;
+type Q = [number, number][]; // konvexes Viereck in (s, z)
+let markQuads: Q[] | null = null;
+/** Blitz als Linienzug mit Breiten → Vierecke je Abschnitt (Gehrung an den Knicken = scharfe Zacken) */
+function strokeQuads(pts: [number, number][], ws: number[], out: Q[]) {
+  const n = pts.length, L: [number, number][] = [], R: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const seg = (u: [number, number], v: [number, number]) => { const dx = v[0] - u[0], dz = v[1] - u[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l] as [number, number]; };
+    const n0 = i > 0 ? seg(a, p) : seg(p, b), n1 = i < n - 1 ? seg(p, b) : seg(a, p);
+    let mx = n0[0] + n1[0], mz = n0[1] + n1[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+    const k = Math.min(2.2, 1 / Math.max(0.2, mx * n0[0] + mz * n0[1])), h = ws[i] * 0.5 * k; // Gehrung, begrenzt
+    L.push([p[0] + mx * h, p[1] + mz * h]); R.push([p[0] - mx * h, p[1] - mz * h]);
+  }
+  for (let i = 0; i < n - 1; i++) out.push([L[i], L[i + 1], R[i + 1], R[i]]);
+}
+/** Alle Blitz-Vierecke (Rückenblitz + je zwei Äste pro Flanke, gespiegelt) */
+function markShapes(): Q[] {
+  if (markQuads) return markQuads;
+  const out: Q[] = [];
+  // Rückenblitz: kräftiger Zickzack vom Widerrist (unter der Mähne) bis zum Schwanzansatz, spitz auslaufend
+  // (vorn liegt die Haut weiter von der Achse weg → dort schmaler zeichnen, sonst wird der Widerrist ein heller Fleck)
+  const spine: [number, number][] = [[0.0, 0.16], [0.026, 0.1], [-0.04, 0.03], [0.05, -0.08], [-0.04, -0.19], [0.04, -0.29], [-0.02, -0.38], [0.012, -0.47]];
+  strokeQuads(spine, [0.05, 0.062, 0.08, 0.08, 0.065, 0.05, 0.032, 0.0], out);
+  for (const sd of [1, -1]) {
+    const P = (a: number, z: number): [number, number] => [sd * deg(a), z];
+    // Schulter-Ast: zweigt vom Rückenblitz ab, zackt über die Flanke nach unten-hinten
+    strokeQuads([P(6, 0.06), P(40, 0.0), P(56, 0.065), P(88, -0.03), P(104, 0.01), P(124, -0.07)], [0.06, 0.058, 0.052, 0.042, 0.028, 0.0], out);
+    // Keulen-Ast: kleinerer Blitz über den Oberschenkel
+    strokeQuads([P(6, -0.2), P(36, -0.26), P(50, -0.205), P(78, -0.3), P(96, -0.27)], [0.045, 0.042, 0.036, 0.022, 0.0], out);
+  }
+  return (markQuads = out);
+}
+/** Abstand eines Punkts (s, z) zur Blitz-Zeichnung in Metern (negativ = innen) */
+export function markDist(s: number, z: number) {
+  let best = 1;
+  for (const q of markShapes()) {
+    let inside = true, dmin = 1e9, sgn = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], ex = b[0] - a[0], ez = b[1] - a[1], px = s - a[0], pz = z - a[1];
+      const l2 = ex * ex + ez * ez || 1e-12, t = Math.max(0, Math.min(1, (px * ex + pz * ez) / l2));
+      dmin = Math.min(dmin, Math.hypot(px - ex * t, pz - ez * t));
+      const c = ex * pz - ez * px; if (Math.abs(c) > 1e-12) { const cs = Math.sign(c); if (sgn === 0) sgn = cs; else if (cs !== sgn) inside = false; }
+    }
+    const d = inside ? -dmin : dmin; if (d < best) best = d;
+  }
+  return best;
+}
+/** (s, z) eines Körperpunkts in der Abwicklung */
+export const markCoord = (x: number, y: number, z: number): [number, number] => [markAngle(x, y) * MARK.r0, z];
+const smooth = (e0: number, e1: number, x: number) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+/**
+ * Texturen der Zeichnung (RGBA, sRGB, Zeile 0 = v 0, Rand neutral):
+ * glow – Leuchten: Kern gold → fast weiß in der Mitte, scharfe weiche Kante, schwacher Glutsaum außen, sonst schwarz;
+ * line – Fell-Multiplikator: weiß, nur ein schmaler dunkler Comic-Saum um die Blitze (Lesbarkeit auf dem Handy).
+ */
+export function markTexture(size = MARK.size) {
+  const glowT = new Uint8Array(size * size * 4), lineT = new Uint8Array(size * size * 4);
+  const ink = [0.42, 0.24, 0.16]; // Konturfarbe als Multiplikator auf das Fell (dunkles Rotbraun)
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const s = MARK.s0 + ((i + 0.5) / size) * (MARK.s1 - MARK.s0), z = MARK.z0 + ((j + 0.5) / size) * (MARK.z1 - MARK.z0);
+    const d = markDist(s, z), edge = 1 - smooth(-0.0025, 0.0025, d), inner = smooth(0, 0.016, -d), halo = Math.exp(-Math.max(0, d) / 0.014) * 0.32;
+    const core = [1, 0.62 + 0.24 * inner, 0.1 + 0.3 * inner], glow = [1, 0.4, 0.04];
+    // Kontur: schmaler dunkler Saum direkt außen an der Kante, nach außen weich auslaufend
+    const line = smooth(-0.0025, 0.0015, d) * (1 - smooth(0.004, 0.011, d));
+    const o = (j * size + i) * 4, edgePx = i === 0 || j === 0 || i === size - 1 || j === size - 1;
+    for (let c = 0; c < 3; c++) {
+      glowT[o + c] = edgePx ? 0 : Math.round(255 * Math.min(1, core[c] * edge + glow[c] * halo * (1 - edge)));
+      lineT[o + c] = edgePx ? 255 : Math.round(255 * (1 + (ink[c] - 1) * line));
+    }
+    glowT[o + 3] = lineT[o + 3] = 255;
+  }
+  return { glow: glowT, line: lineT };
+}
+/** Fellfarbe unter der Zeichnung: goldener Grund (weich auslaufend – die scharfe Kante macht die Textur) */
+const MARK_COL = hex('#ffd24a');
+function markTint(x: number, y: number, z: number, col: number[]) {
+  const [s, zz] = markCoord(x, y, z); if (s < MARK.s0 || s > MARK.s1 || zz < MARK.z0 || zz > MARK.z1) return;
+  const m = (1 - smooth(-0.012, 0.008, markDist(s, zz))) * 0.75;
+  for (let c = 0; c < 3; c++) col[c] += (MARK_COL[c] - col[c]) * m;
+}
+
 /** Netzdaten: Positionen, Normalen, Farben (linear, RGBA), Indizes, Knochen (4 je Eckpunkt) */
 export interface MeshData { positions: Float32Array; normals: Float32Array; colors: Float32Array; uvs?: Float32Array; indices: Uint32Array; mi: Float32Array; mw: Float32Array }
 
@@ -342,10 +441,39 @@ export function buildBody(coarse = 0.024, fine = 0.012): MeshData {
   const wi = [0, 0, 0, 0], ww = [0, 0, 0, 0], col = [0, 0, 0];
   for (let i = 0; i < nv; i++) {
     skinAndColor(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], wi, ww, col);
+    markTint(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], col);
     for (let j = 0; j < 4; j++) { mi[i * 4 + j] = wi[j]; mw[i * 4 + j] = ww[j]; }
     colors[i * 4] = lin(col[0]); colors[i * 4 + 1] = lin(col[1]); colors[i * 4 + 2] = lin(col[2]); colors[i * 4 + 3] = 1;
   }
-  return { positions, normals, colors, indices: new Uint32Array(idx), mi, mw };
+  return withMarkUV({ positions, normals, colors, indices: new Uint32Array(idx), mi, mw });
+}
+
+/**
+ * UV der Fell-Zeichnung (Zylinder-Abwicklung um die Rumpfachse). Naht liegt unter dem Bauch (Winkel ±π):
+ * Dreiecke, die über die Naht reichen, bekommen eigene Kopien ihrer Eckpunkte mit um 2π versetztem Winkel –
+ * sonst würde die UV quer über die ganze Textur laufen (Streifen am Bauch). Kopien: gleiche Lage, Normale, Knochen.
+ */
+function withMarkUV(d: MeshData): MeshData {
+  const nv = d.positions.length / 3, ang = new Float32Array(nv);
+  for (let i = 0; i < nv; i++) ang[i] = markAngle(d.positions[i * 3], d.positions[i * 3 + 1]);
+  const ind = d.indices, extra: number[] = [], dup = new Map<number, number>();
+  for (let t = 0; t < ind.length; t += 3) {
+    const a = ang[ind[t]], b = ang[ind[t + 1]], c = ang[ind[t + 2]];
+    if (Math.max(a, b, c) - Math.min(a, b, c) < Math.PI) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = ind[t + k]; if (ang[v] >= 0) continue;
+      let w = dup.get(v); if (w === undefined) { w = nv + extra.length; extra.push(v); dup.set(v, w); }
+      ind[t + k] = w;
+    }
+  }
+  const n = nv + extra.length, src = (i: number) => (i < nv ? i : extra[i - nv]);
+  const grow = (a: Float32Array, k: number) => { const o = new Float32Array(n * k); o.set(a); for (let i = nv; i < n; i++) for (let j = 0; j < k; j++) o[i * k + j] = a[src(i) * k + j]; return o; };
+  const positions = grow(d.positions, 3), uvs = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const a = ang[src(i)] + (i >= nv ? Math.PI * 2 : 0), z = positions[i * 3 + 2];
+    uvs[i * 2] = (a * MARK.r0 - MARK.s0) / (MARK.s1 - MARK.s0); uvs[i * 2 + 1] = (z - MARK.z0) / (MARK.z1 - MARK.z0);
+  }
+  return { positions, normals: grow(d.normals, 3), colors: grow(d.colors, 4), uvs, indices: ind, mi: grow(d.mi, 4), mw: grow(d.mw, 4) };
 }
 
 // ---------------- Leucht-Strähnen ----------------
@@ -468,29 +596,7 @@ export function buildGlow(): MeshData & { uvs: Float32Array } {
       ind.push(a, c, b, b, c, d);
     }
   }
-  // Blitz-Zeichnung auf dem Fell (leuchtet): Zickzack entlang der Wirbelsäule (aus der Spielkamera sichtbar) und je ein Blitz an der Flanke.
-  // Bänder liegen 3 mm über der Haut und tragen die Knochen-Gewichte der Haut darunter.
-  const bands: [number, number][] = [];
-  const band = (raw: [V3, V3][], w0: number, w1: number) => {
-    const pts = raw.map(([c, d]) => surfaceAlong(c, d)), n = pts.length, wi2 = [0, 0, 0, 0], ww2 = [0, 0, 0, 0];
-    // eine leuchtende Lage, 1 cm über der Haut (kein Flimmern mit der Haut)
-    for (const [scale, lift, colr, v] of [[1, 0.01, hex('#ffcf3a'), 0.92]] as [number, number, V3, number][]) {
-      const start = pos.length / 3;
-      for (let r = 0; r < n; r++) {
-        const p = pts[r], q = pts[Math.min(n - 1, r + 1)], o = pts[Math.max(0, r - 1)], g = grad(p[0], p[1], p[2], [0, 0, 0]);
-        const T = norm([q[0] - o[0], q[1] - o[1], q[2] - o[2]]), S = norm(cross(T, g)), t = r / (n - 1), w = (w0 + (w1 - w0) * t) * 0.5 * scale;
-        skinAndColor(p[0], p[1], p[2], wi2, ww2, null);
-        for (const side of [-1, 1]) {
-          pos.push(p[0] + S[0] * w * side + g[0] * lift, p[1] + S[1] * w * side + g[1] * lift, p[2] + S[2] * w * side + g[2] * lift);
-          nor.push(g[0], g[1], g[2]); uv.push(0.5, v); col.push(lin(colr[0]), lin(colr[1]), lin(colr[2]), 1); mi.push(...wi2); mw.push(...ww2);
-        }
-      }
-      for (let r = 0; r < n - 1; r++) { const a = start + r * 2; ind.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    }
-  };
-  const up: V3 = [0, 1, 0];
-  band([[0, 0.12, 0.04], [0.035, 0.03, 0.02], [-0.03, -0.06, 0.01], [0.035, -0.16, 0], [-0.025, -0.27, 0], [0.02, -0.37, 0], [0, -0.45, 0]].map(([x, z, _]) => [[x, 0.6, z] as V3, up]), 0.07, 0.016);
-  for (const sd of [1, -1]) band([[0.08, 0.8], [-0.02, 0.68], [0.04, 0.66], [-0.08, 0.52]].map(([z, y]) => [[0, y, z] as V3, [sd, 0, 0] as V3]), 0.05, 0.012);
+  // (Die Blitz-Zeichnung ist Teil der Fellfarbe/Leucht-Textur des Körpers – siehe „Fell-Zeichnung“, kein eigenes Netz.)
   // Mundlinie (Nase → Mitte → Mundwinkel leicht nach oben): dünne dunkle Röhre auf der Schnauze, am Kopf-Knochen
   const proj = (p: V3): V3 => { let q = p; for (let it = 0; it < 4; it++) { const d = sdf(q[0], q[1], q[2]); const n = grad(q[0], q[1], q[2], [0, 0, 0]); q = add(q, sc(n, -d)); } const n = grad(q[0], q[1], q[2], [0, 0, 0]); return add(q, sc(n, 0.0015)); };
   const nose = PAL.nase;
