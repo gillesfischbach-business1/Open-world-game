@@ -18,6 +18,7 @@ import { buildTerrain } from './world/terrain';
 import { buildRoads, buildBuildings } from './world/city';
 import { buildGround } from './world/ground';
 import { Lod2 } from './world/lod2';
+import { schattenStellvertreter } from './world/shadowproxy';
 import { buildCafe, CAFE_DOOR } from './world/cafe';
 import { buildProps, lampSpots, seats } from './world/props';
 import { Environment } from './world/environment';
@@ -143,7 +144,10 @@ async function main() {
   // Handy: Autos und Kleinzeug werfen keine Schatten in die Schattenkarte (dafür gibt es Kontaktschatten, src/fx/look.ts).
   // S20-FE-Simulator: Autos waren 380 von 616 Zeichenaufrufen der Schattenkarte, geparkte Autos allein 2,5 Mio. Eckpunkte.
   const mobCast = perf.device.mobile;
-  env.addCasters([...buildings, ...garages.meshes.filter(m => /beton|stahl/.test(m.name)), ...heroMeshes,
+  // LOD2-Gebäude: Schatten über wenige zusammengefasste Stellvertreter statt 103 Fotoseiten je Schattenstufe (src/world/shadowproxy.ts)
+  const lod2Set = new Set<unknown>(lod2.meshes);
+  const lod2Cast = env.shadows && lod2.meshes.length ? schattenStellvertreter(lod2.meshes, scene) : [];
+  env.addCasters([...buildings.filter(b => !lod2Set.has(b)), ...lod2Cast, ...garages.meshes.filter(m => /beton|stahl/.test(m.name)), ...heroMeshes,
     ...(mobCast ? [] : [...parked.meshes, ...(hq ? props : props.filter(p => !/^(shrub|street_lamp)/.test(p.name))), ...traffic.cars.flatMap(c => c.meshes)])]);
   if (hq) { env.addCasters(people.casters()); env.addCasters(trees); }
   for (const m of [terrain, ...roads, ...buildings, ...grd.ground, ...grd.solid, ...cafe.meshes]) m.receiveShadows = true;
