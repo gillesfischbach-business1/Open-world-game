@@ -18,10 +18,11 @@ Status: offen · in Arbeit · behoben (Beleg) · geschlossen (vom Menschen best�
 
 Die Einträge F-001 bis F-008 fassen die Kritik der Ausbau-Runde 2026-12 (Story AAA-BELVAL-01) zusammen.
 Die Teams dieser Runde arbeiten bereits daran; Status nach dem Zusammenführen hier nachtragen.
-| F-009 | 2026-12 | Prüfung | Polizeiautos halten manchmal ~200 m entfernt | S4 | P3 | Lebendige Stadt / `ki-programmierer` | Prüfblock Abstand | offen |
-| F-010 | 2026-12 | Prüfung | Einige Busse kreisen an der „Gare routière“ | S4 | P3 | Lebendige Stadt / `ki-programmierer` | Spieltest | offen |
+| F-009 | 2026-12 | Prüfung | Polizeiautos halten manchmal ~200 m entfernt | S4 | P3 | Lebendige Stadt / `ki-programmierer` | Prüfblock Abstand | behoben (Wegsuche über das Straßennetz, src/vehicles/roadnav.ts + policenav.ts; Prüfung: Streifenwagen nach 5 s bei 30 m) |
+| F-010 | 2026-12 | Prüfung | Einige Busse kreisen an der „Gare routière“ | S4 | P3 | Lebendige Stadt / `ki-programmierer` | Spieltest | behoben (Ankerpunkte je Linie, src/vehicles/busroute.ts; Prüfung: unter 1 Kreis je Linie), Halt „Gare routière (Université)“ fehlt im OSM-Netz |
 | F-011 | 2026-12 | Prüfung | Ladebildschirm hochkant: drittes Bild größtenteils verdeckt | S4 | P3 | Oberfläche / `ux-designer` | Bildschirmfoto Handy | offen |
 | F-012 | 2026-12 | Prüfung | LOD2-Fassaden aus der Nähe unscharf | S4 | P2 | Welt Belval / `umgebungs-kuenstler` | Vergleichsbild | behoben (Feinstruktur je Fassadenart, saubere Erdgeschoss-Zone, src/world/fassaden_detail.ts; Prüfungen im Abschnitt Optik) |
 | F-013 | 2026-12 | Prüfung | Blëtz-Blitzzeichnung wirkt wie aufgeklebte Sticker | S4 | P2 | Blëtz & Kampf / `figuren-kuenstler` | Bildschirmfoto + Prüfung | behoben (Zeichnung im Fell, pulsiert beim Laden) |
 | F-014 | 2026-12 | Prüfung | Lëtzebuergesch-Texte mit Fehlern, Fakten teils unbelegt | S4 | P2 | Missionen & Geschichte / `autor-luxemburgisch` | Gegenlesen mit LOD | behoben, Bestätigung durch Muttersprachler offen |
 | F-015 | 2026-12 | S20-FE-Simulator | Handy-Bildrate gegenüber Ende November gesunken (~40 statt ~57 FPS geschätzt): Autos in der Schattenkarte, 490 000 Gleis-Eckpunkte, 206 Gebäude-Schattenaufrufe | S3 | P1 | Technik / `leistungs-analyst` | Simulator vorher/nachher | behoben laut Simulator (52–60 FPS geschätzt), echte Messung auf dem Handy offen |
+| F-016 | 2026-12 | Mensch | KI-Autos parken nicht | S4 | P2 | Lebendige Stadt / `ki-programmierer` | Prüfblock Einparken | behoben (src/vehicles/parking.ts: Ein- und Ausparken in Buchten und Garagen; dazu Vorfahrt-Verklemmung entschärft) |
