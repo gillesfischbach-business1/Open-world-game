@@ -508,6 +508,15 @@ try {
     await new Promise(r => { let k = 0; const f = () => ++k >= 10 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); });
     return { kind: L.env.weather, rain: +L.env.rain.toFixed(2), wet: +L.env.wet.toFixed(2) }; });
   check('Wetter: zurück auf sonnig', dry.kind === 'clear' && dry.rain < 0.05 && dry.wet < 0.05, `Lage ${dry.kind}, Regen ${dry.rain}, Nässe ${dry.wet}`);
+  // ----- Team FASSADEN (umgebungs-kuenstler): Nah-Details der echten LOD2-Fassaden (src/world/fassaden_detail.ts) -----
+  const fd = await O.page.evaluate(() => { const L = window.__letz, s = L.scene, ms = L.lod2.meshes, act = new Set(s.getActiveMeshes().data.slice(0, s.getActiveMeshes().length));
+    const sicht = ms.filter(x => act.has(x));
+    return { seiten: ms.length, mitDetail: L.fdet?.pages ?? 0, plugin: ms.filter(x => x.material?.pluginManager?.getPlugin('FassadenDetail')).length,
+      attribut: ms.every(x => x.isVerticesDataPresent('fdetA') && x.isVerticesDataPresent('fdetB')), sichtbar: sicht.length, bereit: sicht.filter(x => x.material.isReady(x)).length,
+      atlas: L.fdet?.tex?.name?.replace(/^.*assets\/tex\//, '') ?? '', scharf: !!L.fdet?.opt.sharpen }; });
+  check('Fassaden: Nah-Details an allen LOD2-Seiten, Shader bereit', fd.seiten > 0 && fd.mitDetail === fd.seiten && fd.plugin === fd.seiten && fd.attribut && fd.sichtbar > 0 && fd.bereit === fd.sichtbar,
+    `${fd.mitDetail}/${fd.seiten} Seiten, sichtbar ${fd.sichtbar}, bereit ${fd.bereit}, Atlas ${fd.atlas}`);
+  check('Fassaden (mid): ohne Schärfen (nur eine Zusatz-Abfrage)', !fd.scharf, `Schärfen ${fd.scharf}`);
   check('Optik: keine Fehler', O.errors.length === 0, O.errors.slice(0, 2).join(' | '));
   await O.ctx.close();
   // Stufe low: teure Effekte aus (kein Gras, kein Wind, keine Pfützen), Kontaktschatten bleiben
@@ -516,6 +525,9 @@ try {
   const low = await Lo.page.evaluate(() => { const s = window.__letz.scene, sp = s.getMaterialByName('asphalt')?.pluginManager?.getPlugin('Oberflaeche');
     return { gras: !!s.getMeshByName('grasbueschel'), wind: !!s.getMaterialByName('laub')?.pluginManager?.getPlugin('Wind'), pfuetzen: !!sp?.usePuddles, kontakt: !!s.getMeshByName('kontaktschatten'), schatten: !!window.__letz.env.shadows }; });
   check('Optik (low): Gras, Wind, Pfützen, Schatten aus – Kontaktschatten an', !low.gras && !low.wind && !low.pfuetzen && !low.schatten && low.kontakt, JSON.stringify(low));
+  // Team FASSADEN: auf low die kleine Atlas-Fassung (512 px) und kein Schärfen
+  const fdl = await Lo.page.evaluate(() => { const L = window.__letz; return { seiten: L.lod2.meshes.length, mitDetail: L.fdet?.pages ?? 0, atlas: L.fdet?.tex?.name ?? '', scharf: !!L.fdet?.opt.sharpen }; });
+  check('Fassaden (low): Nah-Details mit kleinem Atlas, ohne Schärfen', fdl.mitDetail === fdl.seiten && fdl.seiten > 0 && /\/lo\/fassade_detail/.test(fdl.atlas) && !fdl.scharf, `${fdl.mitDetail}/${fdl.seiten} Seiten, ${fdl.atlas.replace(/^.*assets\/tex\//, '')}`);
   check('Optik low: keine Fehler', Lo.errors.length === 0, Lo.errors.slice(0, 2).join(' | '));
   await Lo.ctx.close();
   });

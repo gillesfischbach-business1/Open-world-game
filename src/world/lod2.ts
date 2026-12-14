@@ -1,3 +1,4 @@
+import type { FassadenDetail } from './fassaden_detail';
 import { Mesh, VertexData, PBRMaterial, Texture, Color3, PhysicsAggregate, PhysicsShapeType, type Scene } from '@babylonjs/core';
 
 /**
@@ -27,6 +28,8 @@ export interface Lod2Options {
   /** gleichzeitig ladende Fotos */
   parallel?: number;
   anisotropy?: number;
+  /** Nah-Details der Fassaden (world/fassaden_detail.ts) */
+  detail?: FassadenDetail;
 }
 
 export class Lod2 {
@@ -45,6 +48,7 @@ export class Lod2 {
     const r = await fetch(base + 'index.json').catch(() => null);
     if (!r || !r.ok) return false;
     const idx = await r.json() as Index;
+    await this.opt.detail?.ready;
     for (const id of idx.covered) this.covered.add(id);
     const bins = await Promise.all(idx.tiles.map(t => fetch(`${base}t${t.i}_${t.j}.bin`).then(x => x.ok ? x.arrayBuffer() : null).catch(() => null)));
     const farLoads: Promise<void>[] = [];
@@ -104,6 +108,7 @@ export class Lod2 {
         const url = `${base}t${t.i}_${t.j}_${p}_`;
         const far = this.tex(url + 'f.webp'); mat.albedoTexture = far; mat.emissiveTexture = far; mat.emissiveColor = this.glow;
         farLoads.push(new Promise(res => { if (far.isReady()) res(); else far.onLoadObservable.addOnce(() => res()); setTimeout(res, 15000); }));
+        this.opt.detail?.attach(m, mat, { pos, nor, runs, ids: t.b.map(b => b[0]), bases });
         m.material = mat; m.isPickable = false; m.receiveShadows = true; m.freezeWorldMatrix();
         new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0 }, this.scene);
         this.meshes.push(m); this.pages.push({ mesh: m, mat, url, far, near: null, loading: false, x0, z0, x1, z1 });
