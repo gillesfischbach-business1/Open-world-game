@@ -144,8 +144,14 @@ export class PerfManager {
     if (!this.knobs || document.hidden || dt <= 0) return;
     this.samples.push(dt); this.winT += dt; this.saveT += dt;
     if (this.winT < 1) return;
-    const n = this.samples.length, avg = this.winT / n; this.fps = 1 / avg;
+    const n = this.samples.length;
     const sorted = [...this.samples].sort((a, b) => b - a); this.minFps = 1 / sorted[Math.max(0, Math.floor(n * 0.05))]; // 5 %-Ausreißer
+    // Einzelne Hänger über 0,25 s (Shader übersetzen, Daten nachladen) sagen nichts über die Dauerlast. Echte Messung
+    // S20 FE: zwei solche Hänger direkt nach dem Start ergaben „8 FPS“ und bauten Menschen ab, obwohl es mit 59 FPS lief.
+    // Darum zählen höchstens 2 Hänger je Fenster nicht mit – sofern genug normale Bilder übrig bleiben.
+    const stalls = sorted.filter(d => d > 0.25).length, keep = n - stalls;
+    const steady = stalls > 0 && stalls <= 2 && keep >= 5 ? sorted.slice(stalls) : sorted;
+    this.fps = steady.length / steady.reduce((a, b) => a + b, 0);
     this.samples = []; this.winT = 0;
     if (this.warm > 0) { this.warm--; return; }
     if (this.forced) return;
@@ -164,6 +170,10 @@ export class PerfManager {
     if (this.scale > floor + 0.01) { this.scale = Math.max(floor, this.scale * 0.85); this.knobs.scale(this.scale); this.note(`${this.fps.toFixed(0)} FPS → Auflösung ${(this.scale * 100).toFixed(0)} %`); }
   }
   private improve() {
+    // erst abgebaute Inhalte (Menschen, Animationen, Sichtweite) zurück, Auflösung über 100 % erst danach.
+    // Echte Messung S20 FE: die Auflösung stieg bis 118 %, die Menschen blieben bis zum Ende weg.
+    const base = Math.min(this.maxScale, Math.max(1, this.preset.minScale));
+    if (this.stepIdx > 0 && this.scale >= base - 0.01) { const s = this.ladder[--this.stepIdx]; s.up(); this.note(`${this.fps.toFixed(0)} FPS → wieder: ${s.name.replace(/ aus$| kürzer$/, ' an')}`); return; }
     if (this.scale < this.maxScale - 0.01) { this.scale = Math.min(this.maxScale, this.scale * 1.1); this.knobs.scale(this.scale); this.note(`${this.fps.toFixed(0)} FPS → Auflösung ${(this.scale * 100).toFixed(0)} %`); return; }
     if (this.stepIdx > 0) { const s = this.ladder[--this.stepIdx]; s.up(); this.note(`${this.fps.toFixed(0)} FPS → wieder: ${s.name.replace(/ aus$| kürzer$/, ' an')}`); }
   }

@@ -35,6 +35,9 @@ jobs:
       - name: Gerätestufen (Einheitstest)
         if: matrix.teil == 'Desktop,Steuerung'
         run: node --test tools/devicetest/tiers.test.mjs
+      - name: Leistungsregler (Einheitstest)
+        if: matrix.teil == 'Desktop,Steuerung'
+        run: node tools/devicetest/regler.test.mjs
       - name: Gesamttest (Teil)
         run: node tools/tests/e2e.mjs
         env:
