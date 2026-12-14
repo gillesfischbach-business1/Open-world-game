@@ -1,5 +1,18 @@
 {
-  "stand": "Vorwerte aus Datenblättern (noch nicht geeicht)",
-  "werte": { "swFaktor": 0.025, "proEckpunkt": 0.0000025, "proAufrufGpu": 0.004, "proZielPixel": 0.0000008, "proAufrufTreiber": 0.035, "cpuFaktor": 2.5, "fix": 0.5 },
-  "anker": []
+  "stand": "Geeicht an echten Messungen auf dem Samsung Galaxy S20 FE (SM-G781B, Adreno 650) vom 27. bis 29.11.2026",
+  "werte": {
+    "swFaktor": 0.036,
+    "proEckpunkt": 0,
+    "proAufrufGpu": 0,
+    "proZielPixel": 0,
+    "proAufrufTreiber": 0.02,
+    "cpuFaktor": 1.2,
+    "fix": 0.5
+  },
+  "hinweis": "Die SwiftShader-Zeit je Zeichenaufruf enthält Eckpunkt- und Pixelarbeit schon; deshalb stehen die Zusatzglieder auf 0.",
+  "anker": [
+    { "fassung": "2c1e533", "ort": "Diagnose", "stufe": "low 1.2", "echt": "114,5 ms GPU, cpuMs 6,0", "sim": "SwiftShader-Summe 3709 ms, jsMs 5,8 -> swFaktor 0,031, cpuFaktor ~1,0" },
+    { "fassung": "c74a2b9", "ort": "Strecke", "stufe": "mid 1.69", "echt": "~57 fps (17,5 ms)", "sim": "SwiftShader ~480 ms -> swFaktor ~0,036; Vorhersage 16-17 ms" },
+    { "fassung": "87744ba", "ort": "Strecke", "stufe": "mid 1.59", "echt": "~49 fps", "sim": "swFaktor ~0,047 (obere Grenze)" }
+  ]
 }

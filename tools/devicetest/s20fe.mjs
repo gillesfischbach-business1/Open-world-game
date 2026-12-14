@@ -36,6 +36,13 @@ const QUERY = arg('--query', '');
 const SCHNELL = process.argv.includes('--schnell');
 const PROFIL = process.argv.includes('--profil'); // Prozessorzeit je Spiel-System (braucht Build mit --sourcemap)
 fs.mkdirSync(OUT, { recursive: true });
+// --neu-bewerten <datei.json>: alte Messung mit den aktuellen Eichwerten neu schätzen (ohne Browser)
+if (process.argv.includes('--neu-bewerten')) {
+  const roh = JSON.parse(fs.readFileSync(arg('--neu-bewerten'), 'utf8'));
+  for (const e of roh.ergebnisse) e.schaetzung = schaetze(e);
+  const md = bericht(roh);
+  fs.writeFileSync(path.join(OUT, `${roh.name}.md`), md); console.log(md); process.exit(0);
+}
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error(`${DIST}/index.html fehlt – zuerst npm run build`); process.exit(2); }
 
 // ---------- Orte: Route des echten Leistungstests (src/core/bench.ts) + Diagnose-Platz (src/core/diag.ts) ----------
