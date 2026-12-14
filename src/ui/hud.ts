@@ -92,7 +92,7 @@ export class Hud {
       const dist = mv.target ? Math.round(Math.hypot(mv.target.x - s.pos.x, mv.target.z - s.pos.z)) : 0;
       this.mission.innerHTML = `<div class="n">Missioun ${mv.n}</div><b>${esc(mv.title[0])}</b><div>${esc(mv.text[0])}</div><i>${esc(mv.text[1])}</i>` +
         (mv.progress || mv.target ? `<div class="pr">${esc(mv.progress)}${mv.target ? ` ${mv.progress ? '· ' : ''}${esc(mv.target.name)} ${dist} m` : ''}</div>` : '');
-    } else this.mission.innerHTML = '<b>Fräi Spill</b><div>All Missiounen fäerdeg!</div><i>Alle Missionen erledigt – erkunde Belval.</i>';
+    } else this.mission.innerHTML = '<b>Fräit Spill</b><div>All Missioune fäerdeg!</div><i>Alle Missionen erledigt – erkunde Belval.</i>';
     if (this.dbg.classList.contains('on')) {
       const r = this.perf?.report();
       this.dbg.textContent = `${s.fps.toFixed(0)} FPS · ${this.backend} · Stufe ${r?.tier ?? this.quality}${r?.forced ? ' (fest)' : ' (auto)'} · Auflösung ${r ? Math.round(r.scale * 100) : 100} %\n` +

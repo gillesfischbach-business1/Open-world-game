@@ -252,9 +252,9 @@ try {
   await cafeFrames(10);
   for (let i = 0; i < 5; i++) {
     await C.page.keyboard.press('KeyE'); await cafeFrames(10);
-    if (await C.page.evaluate(() => /Speisekaart/.test(document.querySelector('.talk.on')?.textContent ?? ''))) break;
+    if (await C.page.evaluate(() => /Menüskaart/.test(document.querySelector('.talk.on')?.textContent ?? ''))) break;
   }
-  const menu = await C.page.evaluate(() => { const t = document.querySelector('.talk.on'); const n = t ? t.querySelectorAll('.ch button').length : 0; t?.querySelector('.ch button')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return { open: !!t && /Speisekaart/.test(t.textContent), n }; });
+  const menu = await C.page.evaluate(() => { const t = document.querySelector('.talk.on'); const n = t ? t.querySelectorAll('.ch button').length : 0; t?.querySelector('.ch button')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return { open: !!t && /Menüskaart/.test(t.textContent), n }; });
   const ordered = await C.page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /Appetit/.test(t.textContent)), null, { timeout: 60000, polling: 100 }).then(() => true, () => false);
   check('Café: Speisekarte mit E, Bestellung', menu.open && menu.n >= 6 && ordered, `Karte ${menu.open ? 'offen' : 'zu'}, ${menu.n} Knöpfe, Bestellung ${ordered ? 'bestätigt' : 'fehlt'}`);
   check('Steuerung: keine Fehler', C.errors.length === 0, C.errors.slice(0, 2).join(' | '));

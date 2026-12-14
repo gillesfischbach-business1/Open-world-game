@@ -51,7 +51,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 async function main() {
   // Auf Seiten, die keine Binärdateien ausliefern (claude.ai-Messseite), legt die Seite die Dateien als Blobs bereit
   const W = window as unknown as { __bootBinaries?: Promise<void>; __BLOB_MAP?: Record<string, string> };
-  if (W.__bootBinaries) { setLoad(0.01, 'Dateien entpacken…'); await W.__bootBinaries; }
+  if (W.__bootBinaries) { setLoad(0.01, 'Dateien auspaken…'); await W.__bootBinaries; }
   if (W.__BLOB_MAP) { const map = W.__BLOB_MAP; WebRequest.CustomRequestModifiers.push((_r, url) => map[url.replace(/^\.\//, '').split('?')[0]] ?? url); }
   const canvas = $('game') as HTMLCanvasElement;
   // Gerät erkennen und Startstufe wählen (Grafikchip, Speicher, Kerne, Handy/PC; oder auf diesem Gerät gelernt)
@@ -62,7 +62,7 @@ async function main() {
   scene.useRightHandedSystem = true; // Kartendaten: x = Osten, z = Süden, y = oben
   // Das Spiel wählt nichts per Zeiger aus: keine Strahltests bei jeder Finger-/Mausbewegung (auf Handys sehr teuer)
   scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.skipPointerUpPicking = true;
-  setLoad(0.06, 'Physik laden…');
+  setLoad(0.06, 'Physik lueden…');
   const hk = await HavokPhysics({ locateFile: () => havokWasm });
   scene.enablePhysics(new Vector3(0, -9.81, 0), new HavokPlugin(true, hk));
 
@@ -71,7 +71,7 @@ async function main() {
   const height = makeHeight(world), mats = new Materials(scene, quality === 'low', P.look);
   // Verkehr: befahrbare Parkhäuser ersetzen die Klötze an ihren OSM-Grundrissen (world/parkhaus.ts)
   const garagePlans = planGarages(world, height); stripGarageAreas(world);
-  setLoad(0.38, 'Gelände'); await tick();
+  setLoad(0.38, 'Terrain'); await tick();
   // Boden-Farbe aus dem offiziellen Luftbild (ACT, CC0); ?noortho = alte Gras-Textur
   const ortho = new URLSearchParams(location.search).has('noortho') ? null : perf.device.mobile || quality === 'low' ? 'm' as const : 'h' as const;
   const terrain = buildTerrain(world, scene, mats, ortho);
@@ -137,7 +137,7 @@ async function main() {
   const parked = traffic.parkStatic([...parkingSpots(world, height, nPark, [start.x, start.z]), ...garageSpots]);
   for (const m of parked.boxes) solidSet.add(m);
   const parkedPlates = varyParkedPlates(scene, parked.meshes), plates = new Plates(scene, traffic); // Luxemburger Kennzeichen
-  setLoad(0.82, 'Leit setzen'); people.spawn(start.x, start.z); setLoad(0.84, 'Autoen setzen'); traffic.spawn(start.x, start.z); setLoad(0.86, 'Schied');
+  setLoad(0.82, 'Leit placéieren'); people.spawn(start.x, start.z); setLoad(0.84, 'Autoe placéieren'); traffic.spawn(start.x, start.z); setLoad(0.86, 'Schied');
   // weitere Figuren im Hintergrund nachladen (mehr Vielfalt, ohne den Start zu bremsen)
   const restLoaded = new Promise<void>(res => setTimeout(() => people.loadRest(() => (car ? car.pos : player.position), Math.round(nPeople * 0.5)).catch(e => console.warn('Figuren', e)).finally(() => res()), 1500));
   // Handy: Autos und Kleinzeug werfen keine Schatten in die Schattenkarte (dafür gibt es Kontaktschatten, src/fx/look.ts).
@@ -193,7 +193,7 @@ async function main() {
   traffic.onCrash = (v) => { if (car && v > 6) { sfx.vehicles.crash(v, car.pos); missions.stats.crashes++; } };
   traffic.onHitPerson = (pos, v) => {
     const p = people.list.find(q => q.pos === pos); if (!p || p.state === 'down') return;
-    people.knock(p, car ? car.pos : pos); sfx.vehicles.crash(Math.min(v, 9), pos); crime(1, ['Dat huet een gesinn! Police gëtt geruff.', 'Das hat jemand gesehen! Polizei wird gerufen.']);
+    people.knock(p, car ? car.pos : pos); sfx.vehicles.crash(Math.min(v, 9), pos); crime(1, ['Dat huet een gesinn! D\'Police gëtt geruff.', 'Das hat jemand gesehen! Polizei wird gerufen.']);
   };
 
   const closeTalk = () => { hud.closeTalk(); if (talkWith?.state === 'talk') talkWith.state = talkWith.seat ? 'sit' : 'walk'; talkWith = null; talkCool = 0.8; };
@@ -217,11 +217,11 @@ async function main() {
     const per = 6, items = cafe.menu.slice(page * per, page * per + per), last = (page + 1) * per >= cafe.menu.length;
     const choices: Array<[string, Line]> = items.map((m, i) => [String(page * per + i), [`${m[0]} · ${m[2]}`, m[1]]]);
     choices.push(last ? ['p0', ['Zréck', 'Zurück']] : [`p${page + 1}`, ['Méi …', 'Mehr …']]);
-    hud.openTalk('Kojot Kachkéis · Speisekaart', ['Moien! Wat dierf et sinn?', 'Hallo! Was darf es sein?'], choices, k => {
+    hud.openTalk('Kojot Kachkéis · Menüskaart', ['Moien! Wat däerf et sinn?', 'Hallo! Was darf es sein?'], choices, k => {
       if (k === 'bye') { closeTalk(); return; }
       if (k[0] === 'p') { openMenu(Number(k.slice(1))); return; }
       const m = cafe.menu[Number(k)]; closeTalk(); combat.energy = 100; sfx.audio.play('erfolg', null, { vol: 0.6 });
-      say([`${m[0]} – gutt Appetit!`, `${m[1]} – guten Appetit! Blëtz ist wieder voll geladen.`], true);
+      say([`${m[0]} – gudden Appetit!`, `${m[1]} – guten Appetit! Blëtz ist wieder voll geladen.`], true);
     });
   };
   const enterCar = (c: Car) => {
@@ -245,8 +245,8 @@ async function main() {
     d.innerHTML = `<div class="card"><h2>Blëtz zu Belval</h2>
       <p>Du bass de Blëtz – e klenge Léiw voller Elektrizitéit. Iwwer Nuecht bass du zu Belval opgedaucht, tëscht Héichiewen, Uni a Rockhal.<i>Du bist Blëtz – ein kleiner Löwe voller Elektrizität. Über Nacht bist du in Belval aufgetaucht, zwischen Hochöfen, Uni und Rockhal.</i></p>
       <p>Léier d'Leit kennen, entdeck d'Stad, huel der en Auto – mee pass op: d'Police kuckt no.<i>Lerne die Leute kennen, entdecke die Stadt, nimm dir ein Auto – aber Vorsicht: die Polizei schaut hin.</i></p>
-      <p class="keys">Handy: lénks zéien = lafen · riets zéien = kucken · ZAP · E · SPRANG<br>PC: WASD · Maus · Q = Blëtz (halen = oplueden) · E = schwätzen / asteigen · Leerzeichen (2× = Duebelsprong) · Shift</p>
-      <button>Lass et!</button></div>`;
+      <p class="keys">Handy: lénks zéien = lafen · riets zéien = kucken · ZAP · E · SPRANG<br>PC: WASD · Maus · Q = Blëtz (halen = oplueden) · E = schwätzen / asteigen · Espace (2× = Duebelsprong) · Shift = lafen</p>
+      <button>Lass geet et!</button></div>`;
     document.body.append(d); d.querySelector('button')!.addEventListener('click', () => { d.remove(); missions.save(); });
   }
 
@@ -294,7 +294,7 @@ async function main() {
     // Aktionen
     if (input.pressed('act')) {
       if (hud.talking) closeTalk();
-      else if (car) { if (Math.abs(car.speed) < 5) exitCar(); else say(['Bremms fir d\'éischt!', 'Erst bremsen!']); }
+      else if (car) { if (Math.abs(car.speed) < 5) exitCar(); else say(['Brems fir d\'éischt!', 'Erst bremsen!']); }
       else if (talkCool <= 0) {
         const pos = player.position, p = people.nearest(pos, 3.2), c = traffic.nearest(pos, 4.5);
         if (Vector3.Distance(pos, cafe.menuSpot) < 1.8) openMenu();

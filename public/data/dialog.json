@@ -149,7 +149,7 @@
   [
    "greet",
    "Hee, Blëtz! Gëff mer fënnef!",
-   "Hey, Blitz! Gib mir fünf!",
+   "Hey, Blëtz! Gib mir fünf!",
    "p:sportlech,r:kid"
   ],
   [
@@ -178,7 +178,7 @@
   ],
   [
    "cute",
-   "Mama, kuck! E Léiw mat enger Glühbir um Schwanz!",
+   "Mama, kuck! E Léiw mat enger Bier um Schwanz!",
    "Mama, schau! Ein Löwe mit einer Glühbirne am Schwanz!",
    "r:kid"
   ],
@@ -190,13 +190,13 @@
   ],
   [
    "cute",
-   "Dierf ech dech emol streechelen? ... Leiwer net, oder?",
+   "Däerf ech dech emol streechelen? ... Léiwer net, oder?",
    "Darf ich dich mal streicheln? ... Lieber nicht, oder?",
    "p:schei,p:sonneg"
   ],
   [
    "cute",
-   "Dat gëtt e Foto fir mäi Stories!",
+   "Dat gëtt eng Foto fir meng Stories!",
    "Das wird ein Foto für meine Stories!",
    "r:student,r:tourist"
   ],
@@ -208,7 +208,7 @@
   ],
   [
    "cute",
-   "Du bass dee rouden Léiw aus dem Wopen, oder?",
+   "Du bass dee roude Léiw aus dem Wopen, oder?",
    "Du bist der rote Löwe aus dem Wappen, oder?",
    "p:nerd,r:senior"
   ],
@@ -296,13 +296,13 @@
   ],
   [
    "amb",
-   "Wou hunn ech dann elo erëm mäi Velo ofgestallt?",
+   "Wou hunn ech dann elo erëm mäi Vëlo ofgestallt?",
    "Wo hab ich denn jetzt wieder mein Fahrrad abgestellt?",
    "p:dreemeg"
   ],
   [
    "amb",
-   "Nach dräi Kapitel bis Freides ... dat packen ech.",
+   "Nach dräi Kapitel bis Freideg ... dat packen ech.",
    "Noch drei Kapitel bis Freitag ... das schaffe ich.",
    "r:student"
   ],
@@ -399,19 +399,19 @@
   ],
   [
    "amb",
-   "Muer spille mir am Kulturfabrik. Kënns de?",
+   "Muer spille mir an der Kulturfabrik. Kënns de?",
    "Morgen spielen wir in der Kulturfabrik. Kommst du?",
    "r:musician"
   ],
   [
    "amb",
-   "Schaff, schaff, Hysje kaf ... a wou ass de Feierowend?",
+   "Schaffen, schaffen, Haische kafen ... a wou ass de Feierowend?",
    "Arbeiten, arbeiten, Häuschen kaufen ... und wo ist der Feierabend?",
    "r:worker"
   ],
   [
    "amb",
-   "Dee Krunn do uewen schaffe mir nach bis Dezember.",
+   "Op deem Kran do uewe schaffe mir nach bis Dezember.",
    "An dem Kran da oben arbeiten wir noch bis Dezember.",
    "r:worker"
   ],
@@ -423,7 +423,7 @@
   ],
   [
    "amb",
-   "Glacë! Ech wëll eng Glacë!",
+   "Glace! Ech wëll eng Glace!",
    "Eis! Ich will ein Eis!",
    "r:kid"
   ],
@@ -442,8 +442,8 @@
   ],
   [
    "amb",
-   "Wosst dir, datt d'Héichiewen iwwer 80 Meter héich sinn?",
-   "Wusstet ihr, dass die Hochöfen über 80 Meter hoch sind?",
+   "Wousst dir, datt d'Héichiewen ronn 80 Meter héich sinn?",
+   "Wusstet ihr, dass die Hochöfen rund 80 Meter hoch sind?",
    "p:nerd,l:furnace"
   ],
   [
@@ -484,7 +484,7 @@
   ],
   [
    "amb",
-   "D'Stären gesäit een hei am Minett besser wéi an der Stad.",
+   "D'Stäre gesäit een hei am Minett besser wéi an der Stad.",
    "Die Sterne sieht man hier im Minett besser als in der Stadt.",
    "t:nuecht,p:dreemeg"
   ],
@@ -496,7 +496,7 @@
   ],
   [
    "amb",
-   "No dem Concert hunn ech nach ëmmer e Piipsen am Ouer.",
+   "Nom Concert hunn ech nach ëmmer e Piipsen am Ouer.",
    "Nach dem Konzert habe ich immer noch ein Piepen im Ohr.",
    "t:nuecht,l:rockhal"
   ],
@@ -508,7 +508,7 @@
   ],
   [
    "shock",
-   "Haha! Dat huet gekriwwelt!",
+   "Haha! Dat huet gekribbelt!",
    "Haha! Das hat gekribbelt!",
    "p:sonneg"
   ],
@@ -550,7 +550,7 @@
   ],
   [
    "shock",
-   "Hues du dat gesinn? Ech hu gelucht wéi e Chrëschtbeemchen!",
+   "Hues du dat gesinn? Ech hu geliicht wéi e Chrëschtbeemchen!",
    "Hast du das gesehen? Ich habe geleuchtet wie ein Weihnachtsbäumchen!",
    "p:gespreicheg,p:sonneg"
   ],
@@ -598,14 +598,14 @@
   ],
   [
    "shock",
-   "Aua! Dat huet geziwwelt!",
+   "Aua! Dat huet gepëtzt!",
    "Au! Das hat gezwickt!",
    "",
    "startle4"
   ],
   [
    "shock",
-   "Meng Hoer stinn op!",
+   "Meng Hoer stinn an d'Luucht!",
    "Meine Haare stehen hoch!",
    "",
    "startle5"
@@ -675,7 +675,7 @@
   ],
   [
    "bye",
-   "Bis den nächste Kéier am Minett!",
+   "Bis déi nächst Kéier am Minett!",
    "Bis zum nächsten Mal im Minett!",
    ""
   ],
@@ -699,8 +699,8 @@
   ],
   [
    "wary",
-   "Ech halen Ofstand. Just fir sécher.",
-   "Ich halte Abstand. Nur zur Sicherheit.",
+   "Ech halen Ofstand. Sécher ass sécher.",
+   "Ich halte Abstand. Sicher ist sicher.",
    "p:schei,p:grummeleg"
   ],
   [
@@ -789,7 +789,7 @@
   ],
   [
    "car",
-   "Mama! Dee Auto!",
+   "Mama! Deen Auto!",
    "Mama! Das Auto!",
    "r:kid"
   ],
@@ -1048,7 +1048,7 @@
   [
    "greet",
    "Moien, Blëtz! Bass du och op der Uni ageschriwwen?",
-   "Hallo, Blitz! Bist du auch an der Uni eingeschrieben?",
+   "Hallo, Blëtz! Bist du auch an der Uni eingeschrieben?",
    "r:student,l:uni"
   ],
   [
@@ -1154,7 +1154,7 @@
   ],
   [
    "amb",
-   "Meng Noperen schwätze Portugisesch, ech Lëtzebuergesch, a mir verstinn eis super.",
+   "Meng Nopere schwätze Portugisesch, ech Lëtzebuergesch, a mir verstinn eis super.",
    "Meine Nachbarn sprechen Portugiesisch, ich Luxemburgisch, und wir verstehen uns super.",
    "p:sonneg"
   ],
@@ -1209,8 +1209,8 @@
   ],
   [
    "amb",
-   "Um Wochenmaart kafen ech Kachkéis. Vill Kachkéis.",
-   "Auf dem Wochenmarkt kaufe ich Kochkäse. Viel Kochkäse.",
+   "Um Maart kafen ech Kachkéis. Vill Kachkéis.",
+   "Auf dem Markt kaufe ich Kochkäse. Viel Kochkäse.",
    "r:senior,p:sonneg"
   ],
   [
@@ -1269,7 +1269,7 @@
   ],
   [
    "film",
-   "Dat gëtt mäi neie Profilbild!",
+   "Dat gëtt mäi neit Profilbild!",
    "Das wird mein neues Profilbild!",
    "r:student"
   ],
@@ -1295,19 +1295,19 @@
   ],
   "schei": [
    [
-    "Oh ... ech ... ech heeschen {name}. Bass du e richtegen Léiw?",
+    "Oh ... ech ... ech heeschen {name}. Bass du e richtege Léiw?",
     "Oh ... ich ... ich heiße {name}. Bist du ein richtiger Löwe?"
    ]
   ],
   "gespreicheg": [
    [
-    "Moien, moien! Ech sinn {name}, ech wunnen hei zanter dräi Joer, a mäi Nopesch huet eng Kaz, déi gesäit bal aus wéi du!",
-    "Hallo, hallo! Ich bin {name}, ich wohne hier seit drei Jahren, und mein Nachbar hat eine Katze, die sieht fast aus wie du!"
+    "Moien, moien! Ech sinn {name}, ech wunnen hei zanter dräi Joer, a meng Nopesch huet eng Kaz, déi gesäit bal aus wéi du!",
+    "Hallo, hallo! Ich bin {name}, ich wohne hier seit drei Jahren, und meine Nachbarin hat eine Katze, die sieht fast aus wie du!"
    ]
   ],
   "dreemeg": [
    [
-    "Hmm? Oh, Moien. Ech sinn {name}. Ech hunn grad un d'Wolleke geduecht.",
+    "Hmm? Oh, Moien. Ech sinn {name}. Ech hu grad un d'Wolleke geduecht.",
     "Hmm? Oh, hallo. Ich bin {name}. Ich habe gerade an die Wolken gedacht."
    ]
   ],
@@ -1348,7 +1348,7 @@
  ],
  "afterShock": [
   [
-   "Du! Du hues mech vir geschockt! Meng Hoer sinn nach ëmmer elektresch.",
+   "Du! Du hues mech virdrun geschockt! Meng Hoer sinn nach ëmmer elektresch.",
    "Du! Du hast mich vorhin geschockt! Meine Haare sind immer noch elektrisch."
   ],
   [
@@ -1384,11 +1384,11 @@
  },
  "news": [
   [
-   "Ech hunn héieren, datt an der Rockhal haut eng Band spillt, déi keen kennt. Dat sinn ëmmer déi beschten!",
+   "Ech hunn héieren, datt an der Rockhal haut eng Band spillt, déi kee kennt. Dat sinn ëmmer déi beschten!",
    "Ich habe gehört, dass in der Rockhal heute eine Band spielt, die keiner kennt. Das sind immer die besten!"
   ],
   [
-   "An der Gare steet en ale Zuch. Et gëtt gesot, e fiert an d'Joer 1900! Komesch, oder?",
+   "An der Gare steet en alen Zuch. Et gëtt gesot, e fiert an d'Joer 1900! Komesch, oder?",
    "Am Bahnhof steht ein alter Zug. Man sagt, er fährt ins Jahr 1900! Seltsam, oder?"
   ],
   [
@@ -1396,7 +1396,7 @@
    "Ein Kind sucht seine Ente. Sie soll am Wasser gesehen worden sein."
   ],
   [
-   "D'Stroum fält an der Lescht méi oft aus. Ech mengen, d'Luuchten hätten Honger.",
+   "De Stroum fält an der leschter Zäit méi dacks aus. Ech mengen, d'Luuchten hätten Honger.",
    "Der Strom fällt in letzter Zeit öfter aus. Ich glaube, die Lampen haben Hunger."
   ],
   [
@@ -1404,11 +1404,11 @@
    "In der Plaza gibt es einen neuen Bubble-Tea-Laden. Ich war schon dreimal da. Heute."
   ],
   [
-   "Meng Kolleegin seet, um Daach vun de Héichiewe gesäit een bis op Frankräich.",
+   "Meng Kolleegin seet, um Daach vun den Héichiewe gesäit een bis a Frankräich.",
    "Meine Kollegin sagt, vom Dach der Hochöfen sieht man bis nach Frankreich."
   ],
   [
-   "D'Studenten maachen e Concours: wien de Léiw fotograféiert, kritt e Gratis-Kaffi. Pass op dech op!",
+   "D'Studente maachen e Concours: wien de Léiw fotograféiert, kritt e Gratis-Kaffi. Pass op dech op!",
    "Die Studenten machen einen Wettbewerb: Wer den Löwen fotografiert, bekommt einen Gratis-Kaffee. Pass auf dich auf!"
   ],
   [
@@ -1416,7 +1416,7 @@
    "Ich habe heute den Zug verpasst. Aber dafür habe ich einen Löwen kennengelernt. Guter Tausch!"
   ],
   [
-   "An der Nuecht leeën d'Héichiewe ganz faarweg. Dat muss ee gesinn hunn!",
+   "An der Nuecht liichten d'Héichiewe ganz faarweg. Dat muss ee gesinn hunn!",
    "Nachts leuchten die Hochöfen ganz bunt. Das muss man gesehen haben!"
   ],
   [
@@ -1446,7 +1446,7 @@
    "Das Luxembourg Learning Centre ist in der alten Möllerei. Dort wurde früher das Erz gelagert."
   ],
   [
-   "Esch war 2022 Europäesch Kulturhaaptstad. Ganz Belval war eng grouss Bühn!",
+   "Esch war 2022 Europäesch Kulturhaaptstad. Ganz Belval war eng grouss Bün!",
    "Esch war 2022 Europäische Kulturhauptstadt. Ganz Belval war eine große Bühne!"
   ],
   [
@@ -1454,7 +1454,7 @@
    "Das Minett ist seit 2020 ein UNESCO-Biosphärenreservat. Die rote Erde ist unsere Geschichte."
   ],
   [
-   "De Numm Minett kënnt vum Äerz, der Minette. Doraus gouf hei Eisen gemaach.",
+   "De Numm Minett kënnt vum Äerz, der Minette. Doraus gouf hei Eise gemaach.",
    "Der Name Minett kommt vom Erz, der Minette. Daraus wurde hier Eisen gemacht."
   ],
   [
@@ -1496,7 +1496,7 @@
    "Mit E kannst du ein Auto übernehmen. Aber die Besitzer freuen sich nicht! Bring es zurück, dann bekommst du Herzen."
   ],
   [
-   "Iwwerall leien al Fonken vum Héichuewen. Sammel se all!",
+   "Iwwerall leien al Fonke vum Héichuewen. Sammel se all!",
    "Überall liegen alte Funken vom Hochofen. Sammle sie alle!"
   ]
  ],
@@ -1515,7 +1515,7 @@
   ],
   "family": [
    [
-    "Ech sinn mat de Kanner ënnerwee. Si wëllen ëmmer nëmmen op d'Spillplaz.",
+    "Ech si mat de Kanner ënnerwee. Si wëllen ëmmer nëmmen op d'Spillplaz.",
     "Ich bin mit den Kindern unterwegs. Sie wollen immer nur auf den Spielplatz."
    ]
   ],
@@ -1533,7 +1533,7 @@
   ],
   "jogger": [
    [
-    "Lafen! Moies, mëttes, owes. Ech trainéieren fir de Marathon.",
+    "Lafen! Moies, mëttes, owes. Ech trainéiere fir de Marathon.",
     "Laufen! Morgens, mittags, abends. Ich trainiere für den Marathon."
    ]
   ],
@@ -1545,7 +1545,7 @@
   ],
   "musician": [
    [
-    "Ech spillen Gittar an enger Band. Mir sichen nach e Schlagzeier. Kanns du trommelen?",
+    "Ech spille Gittar an enger Band. Mir sichen nach e Batteur. Kanns du trommelen?",
     "Ich spiele Gitarre in einer Band. Wir suchen noch einen Schlagzeuger. Kannst du trommeln?"
    ]
   ],
@@ -1635,7 +1635,7 @@
   ],
   [
    [
-    "Ech hunn eng nei Pläng: ech ginn Astronaut.",
+    "Ech hunn en neie Plang: ech ginn Astronaut.",
     "Ich habe einen neuen Plan: Ich werde Astronaut."
    ],
    [
@@ -1721,7 +1721,7 @@
     "Wir haben nicht mal Platz für einen Goldfisch."
    ],
    [
-    "En ganz klengen?",
+    "E ganz klengen?",
     "Einen ganz kleinen?"
    ]
   ],
@@ -1745,7 +1745,7 @@
   ],
   [
    [
-    "Ech hunn haut mäi Velo gesicht.",
+    "Ech hunn haut mäi Vëlo gesicht.",
     "Ich habe heute mein Fahrrad gesucht."
    ],
    [
@@ -1753,7 +1753,7 @@
     "Und?"
    ],
    [
-    "Hien stoung virun der Dier. Wou ech en ëmmer stellen.",
+    "Hie stoung virun der Dier. Wou ech en ëmmer histellen.",
     "Es stand vor der Tür. Wo ich es immer abstelle."
    ]
   ],

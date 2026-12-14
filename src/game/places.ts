@@ -4,9 +4,11 @@ import type { Line } from './dialogue';
 /**
  * Orte in Belval: beim Betreten ein Ortsschild (Luxemburger Art: weiß, schwarzer Rand, französischer Name + Lëtzebuergesch)
  * mit „Dir sidd elo …“ und einer kurzen, echten Info. Die aktuelle Stelle bekommen auch die Gespräche (Filter „l:“).
- * Fakten geprüft (Stand 12/2026): Hochofen B als letzter Hochofen Luxemburgs im August 1997 stillgelegt, Höhen A ≈ 80 m /
- * B ≈ 93 m, seit 2000 Denkmal; Rockhal 2005; Uni Luxemburg gegründet 2003, seit 2015 in Belval; Learning Centre in der
- * Möllerei 2018; Massenoire 1965 bis Ende der 1970er in Betrieb; öffentlicher Verkehr in Luxemburg seit 1. März 2020 gratis.
+ * Fakten geprüft (Stand 12/2026): Hochofen B als letzter Hochofen Luxemburgs 1997 stillgelegt (Monat je nach Quelle Juli/August,
+ * daher ohne Monat), Höhe A rund 80 m, B etwas höher (lb.wikipedia: 82 / 90 m), A und B seit 2000 im Inventaire supplémentaire
+ * (Denkmalschutz, Fonds Belval), C 1996 nach China verkauft; Rockhal eröffnet 23.9.2005, großer Saal 6.500 Stehplätze;
+ * Uni Luxemburg gegründet 2003, seit 2015 in Belval; Learning Centre in der Möllerei 2018; Massenoire bis Ende der 1970er
+ * Stopfmasse, heute Ausstellung; öffentlicher Verkehr seit 29.2.2020 gratis (1. Klasse Zug ausgenommen, mobiliteit.lu).
  */
 export interface Place {
   key: string; x0: number; z0: number; x1: number; z1: number;
@@ -17,23 +19,23 @@ export interface Place {
 export const PLACES: Place[] = [
   { key: 'massenoire', x0: 128, z0: -158, x1: 180, z1: -96, sign: ['Massenoire', 'D\'Massenoire'],
     here: ['Dir sidd elo bei der Massenoire', 'Sie sind jetzt an der Massenoire'],
-    facts: [['Hei gouf vun 1965 bis Enn vun de 70er déi „schwaarz Mass“ gemaach – domat gouf d\'Lach vum Héichuewen zougestoppt, wann d\'Eisen erausgelaf war.', 'Hier wurde von 1965 bis Ende der 70er die „schwarze Masse“ hergestellt – damit wurde das Stichloch des Hochofens nach dem Abstich verschlossen.'],
-      ['Haut ass d\'Massenoire en Ausstellungsraum iwwer d\'Geschicht vu Belval.', 'Heute ist die Massenoire ein Ausstellungsraum über die Geschichte von Belval.']] },
+    facts: [['Hei gouf bis Enn vun de 70er-Joren déi „schwaarz Mass“ gemaach – domat gouf d\'Lach vum Héichuewen zougestoppt, wann d\'Eisen erausgelaf war.', 'Hier wurde bis Ende der 70er-Jahre die „schwarze Masse“ hergestellt – damit wurde das Stichloch des Hochofens nach dem Abstich verschlossen.'],
+      ['Haut ass an der Massenoire eng Ausstellung iwwer d\'Héichiewen an de Stol.', 'Heute zeigt die Massenoire eine Ausstellung über die Hochöfen und den Stahl.']] },
   { key: 'furnace', x0: 72, z0: -240, x1: 200, z1: -128, sign: ['Hauts Fourneaux', 'Héichiewen'],
     here: ['Dir sidd elo bei den Héichiewen', 'Sie sind jetzt bei den Hochöfen'],
-    facts: [['Den Héichuewe B war dee leschten am ganze Land: am August 1997 gouf hei fir d\'lescht Eisen ofgestach.', 'Hochofen B war der letzte im ganzen Land: Im August 1997 wurde hier zum letzten Mal Eisen abgestochen.'],
-      ['Den Héichuewen A ass ronn 80 Meter héich, de B souguer 93 Meter.', 'Hochofen A ist rund 80 Meter hoch, Hochofen B sogar 93 Meter.'],
-      ['Zanter 2000 sinn d\'Héichiewen e Monument national – de Fourneau A gouf dem Lëtzebuerger Vollek geschenkt.', 'Seit 2000 sind die Hochöfen ein Nationaldenkmal – Hochofen A wurde dem luxemburgischen Volk geschenkt.']] },
+    facts: [['Den Héichuewe B war de leschten am ganze Land: 1997 ass hei fir d\'lescht Eisen erausgelaf.', 'Hochofen B war der letzte im ganzen Land: 1997 floss hier zum letzten Mal Eisen heraus.'],
+      ['Den Héichuewen A ass ronn 80 Meter héich – de B nach e bësse méi.', 'Hochofen A ist rund 80 Meter hoch – Hochofen B noch ein Stück höher.'],
+      ['Zanter 2000 stinn d\'Héichiewen A a B ënner Denkmalschutz – de C gouf a China verkaaft.', 'Seit 2000 stehen die Hochöfen A und B unter Denkmalschutz – Hochofen C wurde nach China verkauft.']] },
   { key: 'uni', x0: 70, z0: -360, x1: 155, z1: -185, sign: ['Luxembourg Learning Centre', 'Al Möllerei'],
     here: ['Dir sidd elo an der aler Möllerei', 'Sie sind jetzt in der alten Möllerei'],
-    facts: [['An der Möllerei gouf fréier d\'Äerz fir den Héichuewen gemëscht. Zanter 2018 ass hei d\'Bibliothéik vun der Uni.', 'In der Möllerei wurde früher das Erz für den Hochofen gemischt. Seit 2018 ist hier die Bibliothek der Uni.']] },
+    facts: [['An der Möllerei gouf fréier d\'Äerz fir den Héichuewe gemëscht. Zanter 2018 ass hei d\'Bibliothéik vun der Uni.', 'In der Möllerei wurde früher das Erz für den Hochofen gemischt. Seit 2018 ist hier die Bibliothek der Uni.']] },
   { key: 'station', x0: -60, z0: -55, x1: 66, z1: 48, sign: ['Gare Belval-Université', 'Gare Belval'],
     here: ['Dir sidd elo op der Gare Belval-Université', 'Sie sind jetzt am Bahnhof Belval-Université'],
-    facts: [['Zanter dem 1. Mäerz 2020 ass den ëffentlechen Transport zu Lëtzebuerg gratis – Zuch, Bus an Tram.', 'Seit dem 1. März 2020 ist der öffentliche Verkehr in Luxemburg kostenlos – Zug, Bus und Tram.'],
-      ['Vun hei fiert den Zuch op Esch an an d\'Stad. Jiddereen huet et ëmmer ganz ganz séier.', 'Von hier fährt der Zug nach Esch und in die Hauptstadt. Alle haben es immer ganz, ganz eilig.']] },
+    facts: [['Zanter dem 29. Februar 2020 ass den ëffentlechen Transport zu Lëtzebuerg gratis – Bus, Tram an Zuch (2. Klass).', 'Seit dem 29. Februar 2020 ist der öffentliche Verkehr in Luxemburg kostenlos – Bus, Tram und Zug (2. Klasse).'],
+      ['Vun hei fiert den Zuch op Esch an an d\'Stad. Jiddereen huet et ëmmer ganz, ganz presséiert.', 'Von hier fährt der Zug nach Esch und in die Hauptstadt. Alle haben es immer ganz, ganz eilig.']] },
   { key: 'rockhal', x0: 30, z0: -92, x1: 188, z1: 30, sign: ['Rockhal', 'Rockhal'],
     here: ['Dir sidd elo bei der Rockhal', 'Sie sind jetzt bei der Rockhal'],
-    facts: [['D\'Rockhal huet 2005 opgemaach – hei spillen déi gréisste Concerten am Land.', 'Die Rockhal hat 2005 eröffnet – hier finden die größten Konzerte im Land statt.'],
+    facts: [['D\'Rockhal huet 2005 opgemaach – an de grousse Sall passe 6.500 Leit.', 'Die Rockhal hat 2005 eröffnet – in den großen Saal passen 6.500 Leute.'],
       ['D\'Stroossen hei ronderëm heeschen Avenue du Rock\'n\'Roll, Boulevard du Jazz an Avenue du Blues. Kee Witz.', 'Die Straßen hier heißen Avenue du Rock\'n\'Roll, Boulevard du Jazz und Avenue du Blues. Kein Witz.']] },
   { key: 'plaza', x0: -132, z0: -190, x1: 75, z1: -26, sign: ['Belval Plaza', 'Belval Plaza'],
     here: ['Dir sidd elo op der Belval Plaza', 'Sie sind jetzt an der Belval Plaza'],
@@ -47,7 +49,7 @@ export const PLACES: Place[] = [
     facts: [['Moies parken hei vill Grenzgänger aus Frankräich – a huelen den Zuch, well d\'A4 erëm voll ass.', 'Morgens parken hier viele Grenzgänger aus Frankreich – und nehmen den Zug, weil die A4 wieder voll ist.']] },
   { key: 'park', x0: -780, z0: -880, x1: -540, z1: -650, sign: ['Parc Belval', 'Park Belval'],
     here: ['Dir sidd elo am Park Belval', 'Sie sind jetzt im Park Belval'],
-    facts: [['Gréng tëscht Gaass an Héichuewen: hei jogge, picknicke a fléie mol Dronen.', 'Grün zwischen Straße und Hochofen: Hier wird gejoggt, gepicknickt und mal eine Drohne geflogen.']] },
+    facts: [['Vill Natur tëscht Stroossen an Héichiewen: hei jogge Leit, maache Picknick a loosse Drone fléien.', 'Viel Natur zwischen Straßen und Hochöfen: Hier joggen Leute, machen Picknick und lassen Drohnen fliegen.']] },
 ];
 
 /** Ortserkennung mit Ortsschild-Einblendung (eigenes kleines HTML-Element im HUD) */
