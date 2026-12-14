@@ -747,10 +747,14 @@ try {
     const a = await V.page.evaluate(() => { const c = window.__pk, sp = c.park?.spot; return { parked: c.kind === 'parked', d: sp ? Math.hypot(c.pos.x - sp.x, c.pos.z - sp.z) : -1, lights: c.braking || !!c.blink, ins: window.__letz.traffic.parking.stats.ins }; });
     check('Parken: Auto biegt in eine freie Bucht ein (Motor/Licht aus)', a.parked && a.d >= 0 && a.d < 0.6 && !a.lights && a.ins > pk.ins0, `${a.parked ? 'steht' : 'fährt noch'}, ${a.d.toFixed(2)} m von der Buchtmitte, Leuchten ${a.lights ? 'an' : 'aus'}`);
     await shot(V.page, 'verkehr_parken.png');
-    await V.page.evaluate(() => { const c = window.__pk; if (c.park) c.park.t = 0; });
-    await frames2(400, "window.__pk.kind === 'traffic' && !window.__pk.park");
-    const b = await V.page.evaluate(() => { const c = window.__pk, T = window.__letz.traffic; T.parking.force = false; return { back: c.kind === 'traffic' && !c.park, outs: T.parking.stats.outs }; });
-    check('Parken: geparktes Auto fährt wieder aus', b.back && b.outs > pk.outs0, b.back ? 'wieder im Verkehr' : 'steht noch');
+    // Ausparken wartet zu Recht, solange ein fahrendes Auto näher als 14 m ist. Damit der Test nicht vom Zufallsverkehr
+    // abhängt (auf langsamen Testrechnern blieb die Gasse belegt): fahrende Autos an der Bucht vorher schlafen legen.
+    const frei = await V.page.evaluate(() => { const c = window.__pk, sp = c.park?.spot, T = window.__letz.traffic; if (c.park) c.park.t = 0; let n = 0;
+      if (sp) for (const o of T.cars) if (o !== c && !o.dormant && !o.body && o.kind !== 'parked' && Math.hypot(o.pos.x - sp.x, o.pos.z - sp.z) < 20) { o.dormant = true; o.root.setEnabled(false); n++; }
+      return n; });
+    await frames2(600, "window.__pk.kind === 'traffic' && !window.__pk.park");
+    const b = await V.page.evaluate(() => { const c = window.__pk, T = window.__letz.traffic; T.parking.force = false; return { back: c.kind === 'traffic' && !c.park, outs: T.parking.stats.outs, phase: c.park?.phase ?? '-' }; });
+    check('Parken: geparktes Auto fährt wieder aus', b.back && b.outs > pk.outs0, (b.back ? 'wieder im Verkehr' : `steht noch (Phase ${b.phase})`) + `, ${frei} Autos an der Bucht weggenommen`);
   }
   check('Verkehr: keine Fehler', V.errors.length === 0, V.errors.slice(0, 2).join(' | '));
   await V.ctx.close();
