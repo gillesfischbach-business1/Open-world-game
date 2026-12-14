@@ -19,6 +19,7 @@ import { buildRoads, buildBuildings } from './world/city';
 import { buildGround } from './world/ground';
 import { Lod2 } from './world/lod2';
 import { schattenStellvertreter } from './world/shadowproxy';
+import { FassadenDetail, fassadenDetailOptions } from './world/fassaden_detail';
 import { buildCafe, CAFE_DOOR } from './world/cafe';
 import { buildProps, lampSpots, seats } from './world/props';
 import { Environment } from './world/environment';
@@ -83,8 +84,10 @@ async function main() {
   setLoad(0.5, 'Gebaier'); await tick();
   const signals = new Signals(scene, world, height);
   // echte 3D-Gebäude (ACT Luxemburg, LOD2 mit Fotos); prozedurale Gebäude nur noch, wo LOD2 fehlt. ?nolod2 = alte Ansicht
-  const lod2 = new Lod2(scene, quality === 'ultra' ? { near: 'h', radius: 700 } : quality === 'high' ? { near: 'h', radius: 450 }
-    : quality === 'low' ? { near: 'm', radius: 170, parallel: 1, anisotropy: 2 } : perf.device.mobile ? { near: 'm', radius: 260 } : { near: 'h', radius: 320 });
+  // Nah-Details der Fassaden (Körnung/Relief je Fassadenart, sauberes Erdgeschoss, Glas-Glanz); ?nofdet = ohne
+  const fdet = new URLSearchParams(location.search).has('nofdet') ? undefined : new FassadenDetail(scene, fassadenDetailOptions(quality, perf.device.mobile));
+  const lod2 = new Lod2(scene, quality === 'ultra' ? { near: 'h', radius: 700, anisotropy: 16, detail: fdet } : quality === 'high' ? { near: 'h', radius: 450, anisotropy: 8, detail: fdet }
+    : quality === 'low' ? { near: 'm', radius: 170, parallel: 1, anisotropy: 2, detail: fdet } : perf.device.mobile ? { near: 'm', radius: 260, detail: fdet } : { near: 'h', radius: 320, anisotropy: 8, detail: fdet });
   const hasLod2 = !new URLSearchParams(location.search).has('nolod2') && await lod2.load(height).catch(e => { console.warn('LOD2-Gebäude', e); return false; });
   const buildings = buildBuildings(world, scene, mats, height, detail, [CAFE_DOOR], hasLod2 ? lod2.covered : undefined);
   buildings.push(...lod2.meshes);
@@ -355,7 +358,7 @@ async function main() {
   // Cloud-Betrieb: Bild als Video an den Server, Eingaben vom Spieler zurück
   if (new URLSearchParams(location.search).has('stream')) { perf.target = 30; new Remote(scene, engine, input, canvas); }
   addEventListener('resize', () => { engine.resize(); perf.resize(); });
-  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, look, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, net, garages: garagePlans, cafeDoor: CAFE_DOOR, lod2, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
+  (window as unknown as { __letz: unknown }).__letz = { scene, player, sfx, env, look, engine, backend, world, people, traffic, missions, perf, signals, night, cafe, net, garages: garagePlans, cafeDoor: CAFE_DOOR, lod2, fdet, get car() { return car; }, crime, combat, cops, zap, get wanted() { return wanted; },
     lux, plates, parkedPlates, places, radio, dlg,
     /** Werkzeug: Himmel als vorgefilterte .env-Datei (tools/sky/make_env.js) */
     makeEnv: async () => { const { EnvironmentTextureTools } = await import('@babylonjs/core'); const buf = await EnvironmentTextureTools.CreateEnvTextureAsync(scene.environmentTexture as never); let s2 = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) s2 += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s2); } };
