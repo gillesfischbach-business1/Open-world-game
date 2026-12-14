@@ -539,6 +539,7 @@ try {
   await V.page.evaluate(() => document.querySelector('.intro button')?.click());
   const frames = n => V.page.evaluate(n => new Promise(r => { let k = 0; const end = Date.now() + 120000; const f = () => (++k >= n || Date.now() > end) ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
   await frames(10);
+  const home = await V.page.evaluate(() => { const p = window.__letz.player.position; return [p.x, p.y, p.z]; });
   // Rot: Auto 55 m vor einem Ampelknoten, eigene Gruppe auf Rot → hält vor der Haltelinie; bei Grün fährt es weiter
   const red = await V.page.evaluate(() => {
     const L = window.__letz, T = L.traffic, N = L.net, S = L.signals; let pick = null;
@@ -560,11 +561,12 @@ try {
   // Langzeitlauf: 10 Spielminuten ohne Bild; danach Rechtsverkehr auf Zweirichtungsstraßen geometrisch prüfen
   const run = await V.page.evaluate(() => {
     const L = window.__letz, T = L.traffic, N = L.net, sim = T.simulate(600, L.player.position.clone(), 0.1);
-    let bad = 0, n = 0; for (const c of T.cars) { if (c.kind !== 'traffic' || c.dormant || c.man || c.body || c.path.oneway || c.lcT > 0 || c.path.nd) continue;
+    let bad = 0, n = 0; for (const c of T.cars) { if (c.kind !== 'traffic' || c.dormant || c.man || c.park || c.body || c.path.oneway || c.lcT > 0 || c.path.nd) continue;
       const q = N.sample(c.path, c.s, c.dir, 0, { x: 0, y: 0, z: 0, dx: 0, dz: 0 }), side = (c.pos.x - q.x) * (-q.dz) + (c.pos.z - q.z) * q.dx; n++; if (side < 0.3) bad++; }
-    return { sim, bad, n };
+    return { sim, bad, n, park: { ...T.parking.stats } };
   });
   check('Verkehr: rechte Fahrbahnseite', run.n >= 5 && run.bad === 0 && run.sim.laneErr === 0, `${run.bad} von ${run.n} Autos links der Mitte, im Lauf ${(run.sim.laneErr * 100).toFixed(1)} %`);
+  check('Parken: KI-Autos parken ein und fahren wieder aus (10 Spielminuten)', run.park.ins >= 1 && run.park.outs >= 1, `${run.park.ins}× eingeparkt, ${run.park.outs}× ausgeparkt`);
   check('Verkehr: keine Verklemmung in 10 Spielminuten', run.sim.stuck === 0 && run.sim.jamRa === 0 && run.sim.maxWait < 90, `längstes Warten ${run.sim.maxWait.toFixed(0)} s, ${run.sim.stuck} Autos > 90 s, Kreisverkehr-Stau ${run.sim.jamRa}, Ø ${run.sim.meanSpeed.toFixed(1)} m/s ${run.sim.stuckList.slice(0, 2).join(' | ')}`);
   // Bus: auf echter Linie 70 m vor der Haltestelle (nächste zum Spieler) → hält, Türen auf, Haltestellenname
   const busAt = await V.page.evaluate(() => {
@@ -593,6 +595,32 @@ try {
     const dn = await V.page.evaluate(() => { const T = window.__letz.traffic, d = T.doorNodes.get(T.buses[0]); return d ? Math.max(...d.map(t => Math.abs(t.n.position.z - t.z))) : -1; });
     check('Bus: Türflügel sichtbar geöffnet', dn > 0.3, `Flügel ${dn.toFixed(2)} m verschoben`);
     await shot(V.page, 'verkehr_bus_haltestelle.png');
+  }
+  // Busse am Busbahnhof „Gare routière“ (Linienstück ohne Fahrweg, Linienende): kommen voran statt zu kreisen.
+  // Je Linie 3 Spielminuten in festen Schritten (ohne Wanduhr); gemessen: Fortschritt entlang der Linie und Umläufe um die Haltestelle.
+  const gare = await V.page.evaluate(() => {
+    const L = window.__letz, T = L.traffic, b = T.buses[0]; if (!b) return { fehler: 'kein Bus' };
+    const out = [];
+    for (let li = 0; li < T.lines.length; li++) {
+      const l = T.lines[li], st = l.stops.find(s => /Gare routi/.test(s.n)); if (!st) continue;
+      if (!T.placeBus(b, li, Math.max(20, st.u - 150))) { out.push({ ref: l.ref, fehler: 'nicht einsetzbar' }); continue; }
+      const S = b.bus, u0 = S.u; let wind = 0, prev = null, maxWind = 0, uMax = u0, t = 0;
+      for (; t < 180; t += 0.5) {
+        T.simulate(0.5, b.pos.clone(), 0.1);
+        if (b.bus !== S) break; // neu eingesetzt (Netzlücke abseits): bis hierhin werten
+        if (S.line === l) uMax = Math.max(uMax, S.u);
+        const dx = b.pos.x - st.x, dz = b.pos.z - st.z;
+        if (dx * dx + dz * dz < 150 * 150) { const a = Math.atan2(dx, dz); if (prev !== null) { let d = a - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; wind += d; maxWind = Math.max(maxWind, Math.abs(wind)); } prev = a; } else { prev = null; wind = 0; }
+      }
+      out.push({ ref: l.ref, stop: st.n.replace(/,.*$/, ''), u0: Math.round(u0), u1: Math.round(uMax), sameLine: true, changed: S.turns > 0, lines: S.line.ref, t, kreise: maxWind / (2 * Math.PI) });
+    }
+    return { out };
+  });
+  if (gare.fehler) check('Bus: kein Kreisen am Busbahnhof', false, gare.fehler);
+  else {
+    const ok = r => !r.fehler && r.kreise < 2 && (r.changed || (r.sameLine && r.u1 - r.u0 >= 250));
+    check('Bus: kein Kreisen am Busbahnhof (Gare routière), Linie kommt voran', gare.out.length >= 4 && gare.out.every(ok),
+      gare.out.map(r => r.fehler ? `${r.ref}: ${r.fehler}` : `${r.ref} ${r.changed ? 'Linienende→' + r.lines : `+${r.u1 - r.u0} m`} ${r.kreise.toFixed(1)} Kreise${ok(r) ? '' : ' ✗'}`).join(', '));
   }
   // Parkhäuser: KI-Auto fährt die Rampe hinauf auf Ebene ≥ 1
   const ramp = await V.page.evaluate(() => {
@@ -673,6 +701,55 @@ try {
   await frames(40); await shot(V.page, 'verkehr_parkhaus_aussen.png');
   if (!red.fehler) { await V.page.evaluate(at => { const P = window.__letz.player, V3 = P.position.constructor; P.ctrl.setPosition(new V3(at[0] + 20, at[1] + 2, at[2] + 20)); P.camYaw = Math.atan2(-20, -20) + Math.PI; P.camPitch = 0.35; }, red.at);
     await frames(60); await shot(V.page, 'verkehr_kreuzung.png'); }
+  // Polizei bei Fahndung: Streifenwagen fahren über die Straßen heran (früher: Luftlinie, blieben ~200 m entfernt an Häusern hängen).
+  // Feste Schritte von 1/30 s (Bilder der Simulation, keine Wanduhr), höchstens 90 Spielsekunden.
+  // höchstens n gezeichnete Bilder warten (requestAnimationFrame), früher fertig, sobald die Bedingung gilt
+  const frames2 = (n, cond) => V.page.evaluate(([n, c]) => new Promise(r => { let k = 0; const end = Date.now() + 600000; const f = () => (++k >= n || (0, eval)(c) || Date.now() > end) ? r(k) : requestAnimationFrame(f); requestAnimationFrame(f); }), [n, cond]);
+  await V.page.evaluate(home => { const L = window.__letz, P = L.player, V3 = P.position.constructor; P.ctrl.setPosition(new V3(home[0], home[1], home[2])); L.crime(4); }, home);
+  await frames2(300, 'window.__letz.cops.ready'); // Polizei-Figur vorab geladen (Laden braucht echte Zeit)
+  const cop = await V.page.evaluate(home => {
+    const L = window.__letz, T = L.traffic, P = L.player, V3 = P.position.constructor; P.ctrl.setPosition(new V3(home[0], home[1], home[2]));
+    const at = new V3(home[0], home[1], home[2]); T.setWanted(0, at); T.setWanted(4, at);
+    const start = T.police.map(c => Math.round(Vector3Dist(c.pos, at))); let k = 0, best = 1e9;
+    function Vector3Dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
+    for (; k < 30 * 90; k++) {
+      if (k % 15 === 0) T.setWanted(4, at);
+      T.update(1 / 30, at, null, 0, null, []);
+      best = Math.min(...T.police.filter(c => !c.wreck).map(c => Vector3Dist(c.pos, at)), 1e9); if (best < 30 && k > 30) break;
+    }
+    return { start, best, t: k / 30, searches: T.pnav.stats.searches, fails: T.pnav.stats.fails, n: T.police.length };
+  }, home);
+  check('Polizei: Streifenwagen fährt über Straßen bis nahe an Blëtz', cop.best <= 40, `nächster Wagen ${cop.best.toFixed(0)} m nach ${cop.t.toFixed(0)} Spiel-s (Start ${cop.start.join('/')} m, ${cop.n} Wagen, ${cop.searches} Routensuchen, ${cop.fails} erfolglos)`);
+  // Polizisten steigen aus (nach Bildern warten)
+  await frames2(400, 'window.__letz.cops.stats.spawned > 0');
+  const exit = await V.page.evaluate(() => { const L = window.__letz, p = L.player.position; return { spawned: L.cops.stats.spawned, d: Math.min(...L.traffic.police.map(c => Math.hypot(c.pos.x - p.x, c.pos.z - p.z))) }; });
+  check('Polizei: Beamte steigen beim herangefahrenen Wagen aus', exit.spawned >= 1, `${exit.spawned} ausgestiegen, Wagen ${exit.d.toFixed(0)} m entfernt`);
+  await V.page.evaluate(() => { const L = window.__letz, P = L.player, c = L.traffic.police.slice().sort((a, b) => Math.hypot(a.pos.x - P.position.x, a.pos.z - P.position.z) - Math.hypot(b.pos.x - P.position.x, b.pos.z - P.position.z))[0];
+    if (c) { P.camYaw = Math.atan2(c.pos.x - P.position.x, c.pos.z - P.position.z) + Math.PI; P.camPitch = 0.25; } });
+  await frames(20); await shot(V.page, 'verkehr_polizei_heran.png');
+  await V.page.evaluate(() => { const L = window.__letz; L.crime(-99); L.traffic.setWanted(0, L.player.position); });
+  // Parken sichtbar: Auto 11 m vor einer freien Bucht → biegt ein, steht (Motor/Licht aus), fährt rückwärts wieder aus. Nach Bildern warten.
+  const pk = await V.page.evaluate(home => {
+    const L = window.__letz, T = L.traffic, N = L.net, PK = T.parking, P = L.player, V3 = P.position.constructor;
+    const sp = PK.spots.filter(s => !s.car && !s.p.garage && s.s > 14 && s.s < s.p.len - 4).sort((a, b) => Math.hypot(a.x - home[0], a.z - home[2]) - Math.hypot(b.x - home[0], b.z - home[2]))[0];
+    if (!sp) return { fehler: 'keine freie Bucht' };
+    const c = T.cars.find(x => x.kind === 'traffic' && !x.bus && !x.dormant && !x.body && !x.park); if (!c) return { fehler: 'kein Auto' };
+    c.path = sp.p; c.dir = 1; c.s = sp.s - 11; T.reset(c); c.lane = 0; c.off = N.laneOffset(c.path, 1, 0); c.speed = 2.5; T.place(c); T.plan(c); c.wantPark = true;
+    const q = N.sample(sp.p, sp.s, 1, 0, { x: 0, y: 0, z: 0, dx: 0, dz: 0 }), ex = sp.x - q.x, ez = sp.z - q.z, el = Math.hypot(ex, ez) || 1;
+    const cam = new V3(q.x - ez / el * 10 - ex / el * 8, sp.y + 2, q.z + ex / el * 10 - ez / el * 8); P.ctrl.setPosition(cam); P.camYaw = Math.atan2(sp.x - cam.x, sp.z - cam.z) + Math.PI; P.camPitch = 0.3;
+    window.__pk = c; PK.force = true; return { ins0: PK.stats.ins, outs0: PK.stats.outs };
+  }, home);
+  if (pk.fehler) check('Parken: Auto biegt in eine freie Bucht ein', false, pk.fehler);
+  else {
+    await frames2(400, "window.__pk.kind === 'parked'");
+    const a = await V.page.evaluate(() => { const c = window.__pk, sp = c.park?.spot; return { parked: c.kind === 'parked', d: sp ? Math.hypot(c.pos.x - sp.x, c.pos.z - sp.z) : -1, lights: c.braking || !!c.blink, ins: window.__letz.traffic.parking.stats.ins }; });
+    check('Parken: Auto biegt in eine freie Bucht ein (Motor/Licht aus)', a.parked && a.d >= 0 && a.d < 0.6 && !a.lights && a.ins > pk.ins0, `${a.parked ? 'steht' : 'fährt noch'}, ${a.d.toFixed(2)} m von der Buchtmitte, Leuchten ${a.lights ? 'an' : 'aus'}`);
+    await shot(V.page, 'verkehr_parken.png');
+    await V.page.evaluate(() => { const c = window.__pk; if (c.park) c.park.t = 0; });
+    await frames2(400, "window.__pk.kind === 'traffic' && !window.__pk.park");
+    const b = await V.page.evaluate(() => { const c = window.__pk, T = window.__letz.traffic; T.parking.force = false; return { back: c.kind === 'traffic' && !c.park, outs: T.parking.stats.outs }; });
+    check('Parken: geparktes Auto fährt wieder aus', b.back && b.outs > pk.outs0, b.back ? 'wieder im Verkehr' : 'steht noch');
+  }
   check('Verkehr: keine Fehler', V.errors.length === 0, V.errors.slice(0, 2).join(' | '));
   await V.ctx.close();
   });
