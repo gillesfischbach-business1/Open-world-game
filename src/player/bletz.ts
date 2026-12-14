@@ -2,7 +2,7 @@ import {
   Mesh, VertexData, VertexBuffer, PBRMaterial, StandardMaterial, Color3, Vector3, TransformNode, PointLight, Skeleton, Bone, Matrix,
   MeshBuilder, DynamicTexture, Texture, RawTexture, Constants, type Scene,
 } from '@babylonjs/core';
-import { bletzForm, BONES, B, LEG_BONES, TAIL_BONES, EYES, type MeshData } from './bletz_modell';
+import { bletzForm, BONES, B, LEG_BONES, TAIL_BONES, EYES, markTexture, MARK, type MeshData } from './bletz_modell';
 
 /**
  * Blëtz – junger Blitz-Löwe. Körper als eine weiche, zusammenhängende Fläche mit Fellfarben und Knochen
@@ -15,7 +15,7 @@ export class Bletz {
   root: TransformNode; meshes: Mesh[] = [];
   private nodes: TransformNode[] = [];
   private body: TransformNode; private head: TransformNode; private legs: TransformNode[][] = []; private tail: TransformNode[] = [];
-  private eyes: Mesh; private glowMat: PBRMaterial; private sparks: Mesh; private sparkMat: StandardMaterial;
+  private eyes: Mesh; private glowMat: PBRMaterial; private furMat: PBRMaterial; private sparks: Mesh; private sparkMat: StandardMaterial;
   private light: PointLight | null = null;
   private phase = 0; private t = 0; private flashT = 0; private air = 0; private blinkT = 2.5; private sparkT = 0;
   /** Stauchung/Streckung (Landung, Absprung) als gedämpfte Feder, Umfallen, Aufladen */ private sq = 0; private sqV = 0; private fall = 0; private spin = 0;
@@ -40,6 +40,13 @@ export class Bletz {
     const fur = new PBRMaterial('bletz_fell', scene);
     fur.albedoColor = new Color3(1, 1, 1); fur.roughness = 0.88; fur.metallic = 0; fur.metallicF0Factor = 0.35; fur.environmentIntensity = 0.95;
     fur.sheen.isEnabled = true; fur.sheen.color = new Color3(1, 0.84, 0.55); fur.sheen.intensity = 0.9; fur.sheen.roughness = 0.4;
+    // Blitz-Zeichnung gehört zum Fell: Leucht-Textur über die Rumpf-Abwicklung (kein eigenes Netz, kein Zeichenaufruf mehr)
+    // plus schmale dunkle Kontur als Fell-Multiplikator (gleiche UV) – zusammen 2 kleine Texturabfragen je Pixel
+    const md = markTexture(), tex = (data: Uint8Array, name: string) => {
+      const t = RawTexture.CreateRGBATexture(data, MARK.size, MARK.size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);
+      t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.name = name; return t; };
+    fur.emissiveTexture = tex(md.glow, 'bletz_zeichnung'); fur.albedoTexture = tex(md.line, 'bletz_zeichnung_kontur');
+    fur.emissiveColor = new Color3(0.75, 0.75, 0.75); this.furMat = fur;
     this.skinned('bletz_koerper', form.body, skel, fur);
 
     // Leucht-Locken: Grundfarbe je Eckpunkt, Leuchten wächst zur Spitze hin (Verlaufs-Textur über uv.y)
@@ -203,6 +210,11 @@ export class Bletz {
     // Leuchten: knistert (flackert), Blitz-Aufblitzen, Aufladung
     const crackle = 1.5 + 0.3 * Math.sin(this.t * 13) * Math.sin(this.t * 7.3) + (Math.random() < 0.04 ? 0.5 : 0) + this.flashT * 2.5 + ch * (1.5 + Math.random() * 1.5);
     this.glowMat.emissiveIntensity = crackle;
+    // Fell-Zeichnung: ruhiges Atmen, beim Laden des Donnerblitzes schnelles starkes Pulsieren, Aufblitzen beim Schuss;
+    // nachts etwas heller (halber Faktor, den look.ts für die Locken setzt)
+    const night = 1 + (this.glowMat.emissiveColor.r - 1) * 0.5, pulse = 0.5 + 0.5 * Math.sin(this.t * (6 + ch * 10));
+    const mk = (0.75 + 0.1 * Math.sin(this.t * 2.2) + ch * (0.6 + 1.6 * pulse) + this.flashT * 3) * night;
+    this.furMat.emissiveColor.set(mk, mk, mk);
     // Funken: kurz sichtbar, beim Aufladen/Blitzen ständig
     this.sparkT -= dt;
     if (this.sparkT <= 0) {
@@ -213,6 +225,8 @@ export class Bletz {
     const sp = 1 + ch * 2 + this.flashT * 3; this.sparkMat.emissiveColor.set(0.6 * sp, 0.85 * sp, sp);
     if (this.light) this.light.intensity = 0.6 + this.flashT * 4 + ch * 3;
   }
+  /** Leuchtstärke der Fell-Zeichnung (für Tests) */
+  markGlow() { return this.furMat.emissiveColor.r; }
   /** Haltung für Tests: Schulter-/Hüftwinkel der vier Beine (rad) */
   pose() { return this.legs.map(l => l[0].rotation.x); }
   setEnabled(v: boolean) { this.root.setEnabled(v); if (this.light) this.light.setEnabled(v); }
