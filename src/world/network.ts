@@ -48,7 +48,7 @@ export class Network {
       if (s[n - 1] < 8) continue;
       const ln = Array.isArray(r.ln) ? Math.max(1, r.ln[0] + (r.ln[1] || 0)) : Math.max(1, r.ln || 1), ow = !!r.ow;
       const lanes: [number, number] = ow ? [ln, 0] : [Math.max(1, Math.ceil(ln / 2)), Math.max(1, Math.floor(ln / 2))];
-      this.paths.push({ id: this.paths.length, x, y, z, s, len: s[n - 1], hw: Math.max(2.2, r.hw), oneway: ow, walk: r.sw !== 0 || (r.t !== 'n' && r.t !== 'ra'), drive: r.t !== 's' || !r.nd, foot: false, vmax: Math.min(r.vmax || 50, 70), link: [[], []],
+      this.paths.push({ id: this.paths.length, x, y, z, s, len: s[n - 1], hw: Math.max(2.2, r.hw), oneway: ow, walk: r.sw !== 0 || (r.t !== 'n' && r.t !== 'ra'), drive: true /* auch Parkplatz-Gassen (nd): KI-Autos parken dort; Durchgangsverkehr meidet nd */, foot: false, vmax: Math.min(r.vmax || 50, 70), link: [[], []],
         t: r.t, lanes, nd: !!r.nd, node: [null, null], marks: [] });
     }
     // Fußwege (nur für Fußgänger, mittig begehbar); lange Abschnitte in 3-m-Schritte teilen

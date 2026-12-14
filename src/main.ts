@@ -25,7 +25,7 @@ import { Look } from './fx/look';
 import { Network } from './world/network';
 import { Player } from './player/player';
 import { People, type Person } from './npc/people';
-import { parkingSpots, Traffic, type Car } from './vehicles/traffic';
+import { parkingSpots, Traffic, type Car, type ParkSpot } from './vehicles/traffic';
 import { Dialogue, loadDialog, type Line } from './game/dialogue';
 import { Missions } from './game/missions';
 import { Zap } from './fx/zap';
@@ -134,7 +134,9 @@ async function main() {
   const nPark = quality === 'ultra' ? 200 : quality === 'high' ? 120 : quality === 'low' ? 20 : perf.device.mobile ? 30 : 60;
   const nGarage = quality === 'ultra' ? 160 : quality === 'high' ? 90 : quality === 'low' ? 14 : perf.device.mobile ? 24 : 50;
   const garageSpots = garagePlans.flatMap(g => g.stalls.filter(s => s.taken).map(s => [s.x, s.y + 0.045, s.z, s.yaw] as [number, number, number, number])).map(s => [s, Math.hypot(s[0] - start.x, s[2] - start.z) + s[1] * 3] as const).sort((a, b) => a[1] - b[1]).slice(0, nGarage).map(s => s[0]);
-  const parked = traffic.parkStatic([...parkingSpots(world, height, nPark, [start.x, start.z]), ...garageSpots]);
+  const freeLot: ParkSpot[] = [], lotSpots = parkingSpots(world, height, nPark, [start.x, start.z], freeLot);
+  const parked = traffic.parkStatic([...lotSpots, ...garageSpots]);
+  traffic.initParking([...freeLot, ...garagePlans.flatMap(g => g.stalls.map(s => [s.x, s.y + 0.045, s.z, s.yaw] as ParkSpot))], [...lotSpots, ...garageSpots]); // KI-Autos parken in freien Buchten
   for (const m of parked.boxes) solidSet.add(m);
   const parkedPlates = varyParkedPlates(scene, parked.meshes), plates = new Plates(scene, traffic); // Luxemburger Kennzeichen
   setLoad(0.82, 'Leit setzen'); people.spawn(start.x, start.z); setLoad(0.84, 'Autoen setzen'); traffic.spawn(start.x, start.z); setLoad(0.86, 'Schied');

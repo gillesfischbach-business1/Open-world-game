@@ -10,6 +10,10 @@ import { CarLights, type LampPos } from './lights';
 import { DriveControls } from './drivecontrols';
 import { Debris } from './debris';
 import type { Signals } from '../world/signals';
+import { RoadNav } from './roadnav';
+import { PoliceNav } from './policenav';
+import { lineAnchors, anchorAfter, busChoice, lineTangent, linePoint } from './busroute';
+import { Parking, type ParkState } from './parking';
 
 /** Stellplatz eines geparkten Autos: x, y (Boden), z, Blickrichtung */
 export type ParkSpot = [number, number, number, number];
@@ -25,7 +29,7 @@ interface Man { P: number[][]; L: number; u: number; node: JNode; from: NodeEnd;
 interface Plan { p: Path; dir: 1 | -1; node: JNode; from: NodeEnd; turn: number; lane: number; }
 /** Buslinie aus public/data/bus.json (OSM) */
 export interface BusLine { ref: string; name: string; net: string; col: string; pts: number[]; len: number; stops: Array<{ n: string; x: number; z: number; u: number }>; cum: number[]; }
-interface BusState { line: BusLine; u: number; next: number; dwell: number; doors: number; atStop: string | null; lost: number; }
+interface BusState { line: BusLine; u: number; next: number; dwell: number; doors: number; atStop: string | null; lost: number; /** Suche nach Wiedereinstieg (s) */ scan: number; /** fährt zum Start der nächsten Linie (s) */ approach: number; /** Linienwechsel am Linienende */ turns: number; }
 
 /** Ein Fahrzeug: fährt im Verkehr, steht geparkt, wird von Blëtz gefahren oder ist Polizei. */
 export class Car {
@@ -41,6 +45,8 @@ export class Car {
   /** Bus: Linie, Halt */ bus: BusState | null = null;
   // KI-Zustand
   /** Blinker-Haltezeit (s), z. B. Bus an der Haltestelle */ blinkT = 0; /** Einbahn-Sackgasse: neu einsetzen */ lost = false; /** Verklemmung (Kreis aus Wartenden): kurz andere KI-Autos ignorieren (s) */ ghost = 0;
+  /** Parken (parking.ts): Rangieren oder abgestellt; sucht einen Parkplatz */ park: ParkState | null = null; wantPark = false;
+  /** Polizei: letzte Lenkrichtung, bester Abstand zu Blëtz und Zeit ohne Annäherung, Zeit als Wrack */ navWant = 0; best = 1e9; bestT = 0; deadT = 0;
   lane = 0; off = 0; next: Plan | null = null; man: Man | null = null; go = false; committed = false; wait = 0; blocker: Car | null = null;
   drv = 1; acc = 0; lcT = 0; lcTo = -1; dormant = false; rest = 0; wreck = false; pitch = 0; roll = 0; lamps!: LampPos; eng: EngineState = { rpm: 800, gear: 0, load: 0 };
   constructor(public model: string, public root: TransformNode, public meshes: AbstractMesh[], public wheels: Wheel[]) { this.h = handlingFor(model); }
@@ -91,8 +97,9 @@ export class Traffic {
   /** Buslinien (OSM) und Busse */ lines: BusLine[] = []; buses: Car[] = []; busCount = 2;
   /** Handbremse/Fahrhilfe */ controls = new DriveControls();
   onHitPerson?: (pos: Vector3, speed: number) => void; onCrash?: (speed: number, other: Car | null) => void;
-  /** Zähler (Tests, Anzeige) */ stats = { signalStops: 0, busStops: 0, crossings: 0, yields: 0, grants: 0 };
+  /** Zähler (Tests, Anzeige) */ stats = { signalStops: 0, busStops: 0, crossings: 0, yields: 0, grants: 0, policeReplaced: 0, busLineChanges: 0 };
   private lights: CarLights; private debris: Debris; private env: PhysEnv; private lampTpl = new Map<string, LampPos>();
+  /** Straßengraph (Routensuche), Polizei-Navigation, Parken */ readonly nav: RoadNav; readonly pnav: PoliceNav; readonly parking: Parking;
   private time = 0; private app = new Map<JNode, Array<{ c: Car; end: NodeEnd; dist: number; v: number; turn: number }>>(); private inside = new Map<JNode, Car[]>();
   constructor(private scene: Scene, private net: Network, private count: number,
     private ground: (m: AbstractMesh) => boolean, private solid: (m: AbstractMesh) => boolean) {
@@ -100,7 +107,10 @@ export class Traffic {
     this.siren = new PointLight('blaulicht', new Vector3(), scene); this.siren.intensity = 0; this.siren.range = 30;
     this.lights = new CarLights(scene); this.debris = new Debris(scene);
     this.env = { rays: this.rays, wheelHit: m => ground(m) || solid(m), bodyHit: m => ground(m) || solid(m) };
+    this.nav = new RoadNav(net); this.pnav = new PoliceNav(net, this.nav); this.parking = new Parking(net, this.nav, rng(7373)); // eigener Zufall: Parken verändert die übrige Verkehrs-Zufallsfolge nicht
   }
+  /** freie Stellplätze für KI-Parken (Kandidaten: leere Parkplatz-Buchten, Parkhaus-Stellplätze; occupied: statisch geparkt) */
+  initParking(cands: ParkSpot[], occupied: ParkSpot[]) { this.parking.init(cands, occupied); }
   /** Fahrzeuge aus Code (vehicles/carmodels.ts) – keine Dateien mehr zu laden; Buslinien aus data/bus.json */
   async load(onProgress?: (f: number) => void) {
     this.tpl = buildCarTemplates(this.scene, SCALE); onProgress?.(0.8);
@@ -183,6 +193,7 @@ export class Traffic {
   /** Weiterfahrt wählen: geradeaus bevorzugt, Zufahrten/Parkhäuser selten, Wenden nur ohne Alternative; Busse folgen ihrer Linie */
   private plan(c: Car) {
     c.next = null; c.go = false; c.committed = false; c.wait = 0;
+    if (c.wantPark && this.parking.giveUp()) c.wantPark = false; // sucht nicht ewig einen Parkplatz
     const e = this.endOf(c), nd = c.path.node[e], from = this.nodeEnd(c.path, e); if (!nd || !from) return;
     const opts: Array<[Plan, number]> = [];
     for (const x of nd.ends) {
@@ -191,12 +202,15 @@ export class Traffic {
       const turn = wrap(x.hIn + Math.PI - from.hIn);
       let w = Math.abs(turn) < 0.6 ? 1 : turn < 0 ? 0.55 : 0.45;
       if (x.p.nd) w *= x.p.garage ? (c.path.garage ? 1 : (this.r() < 0.5 ? 0.35 : 0.08)) : 0.06;
-      if (c.bus) w *= Math.exp(-this.routeDist(c.bus, x.p, dir) / 6) + 1e-6;
+      if (c.bus) { w *= Math.exp(-this.routeDist(c.bus, x.p, dir) / 6) + 1e-6; const far = x.p.node[x.e === 0 ? 1 : 0]; if (far && this.nav.deadEnd(far, x.p)) w *= 1e-4; } // Busse meiden Sackgassen (nur wenn nichts anderes geht)
       if (c.path.garage && !x.p.garage) w *= 0.6;
+      if (c.wantPark && x.p.nd && !x.p.garage && this.parking.freeOn(x.p) > 0) w = 3; // Parker: Parkplatz-Gasse mit freier Bucht (Parkhaus nicht bevorzugt: sonst Gedränge an den Rampen; dort wird nur gelegentlich geparkt)
       opts.push([{ p: x.p, dir, node: nd, from, turn, lane: 0 }, w]);
     }
     let pick: Plan | null = null;
-    if (opts.length) { const tot = opts.reduce((a, o) => a + o[1], 0); let k = this.r() * tot; for (const [o, w] of opts) if ((k -= w) <= 0) { pick = o; break; } pick ??= opts[opts.length - 1][0]; }
+    // Bus: Weiterfahrt, die am schnellsten zum nächsten befahrbaren Punkt der Linie führt (A*, busroute.ts)
+    if (c.bus && opts.length > 1) { const k = busChoice(this.nav, c.bus.line, c.bus.u, opts.map(o => o[0]), nd, c.bus.approach > 0 ? 4 : 1); if (k >= 0) pick = opts[k][0]; }
+    if (pick) { /* gewählt */ } else if (opts.length) { const tot = opts.reduce((a, o) => a + o[1], 0); let k = this.r() * tot; for (const [o, w] of opts) if ((k -= w) <= 0) { pick = o; break; } pick ??= opts[opts.length - 1][0]; }
     else if (!c.path.oneway) pick = { p: c.path, dir: (c.dir === 1 ? -1 : 1), node: nd, from, turn: Math.PI, lane: 0 }; // Sackgasse: wenden
     if (!pick) return;
     const n = this.net.laneCount(pick.p, pick.dir);
@@ -235,13 +249,13 @@ export class Traffic {
   }
 
   // ————————————————————————— Einsetzen —————————————————————————
-  private putOnRoad(c: Car, px: number, pz: number, r0: number, r1: number) {
-    const at = this.net.pick(px, pz, r0, r1, this.r, q => q.drive && !q.nd && !q.garage); if (!at) return false;
+  private putOnRoad(c: Car, px: number, pz: number, r0: number, r1: number, extra?: (q: Path) => boolean) {
+    const at = this.net.pick(px, pz, r0, r1, this.r, q => q.drive && !q.nd && !q.garage && (!extra || extra(q))); if (!at) return false;
     c.path = at[0]; c.s = at[1]; c.dir = c.path.oneway || this.r() < 0.5 ? 1 : -1; this.reset(c);
     c.lane = Math.floor(this.r() * this.net.laneCount(c.path, c.dir)); c.off = this.net.laneOffset(c.path, c.dir, c.lane);
-    c.speed = Math.min(8, c.path.vmax / 3.6 * 0.6); this.place(c); this.plan(c); return true;
+    c.speed = Math.min(8, c.path.vmax / 3.6 * 0.6); c.wantPark = c.kind === 'traffic' && this.parking.roll(density(this.hour)); this.place(c); this.plan(c); return true;
   }
-  private reset(c: Car) { c.man = null; c.next = null; c.body = null; c.wreck = false; c.stalled = 0; c.rest = 0; c.blink = 0; c.braking = false; c.pitch = c.roll = 0; c.lcT = 0; c.lcTo = -1; c.blinkT = 0; c.lost = false; c.ghost = 0; }
+  private reset(c: Car) { this.parking.release(c); c.man = null; c.next = null; c.body = null; c.wreck = false; c.stalled = 0; c.rest = 0; c.blink = 0; c.braking = false; c.pitch = c.roll = 0; c.lcT = 0; c.lcTo = -1; c.blinkT = 0; c.lost = false; c.ghost = 0; }
   private place(c: Car) { const q = this.net.sample(c.path, c.s, c.dir, c.off, this.smp); c.pos.set(q.x, q.y, q.z); c.yaw = Math.atan2(q.dx, q.dz); }
   spawn(x: number, z: number) {
     for (let i = 0; i < this.count; i++) { const c = this.make(this.pickModel()); if (!this.putOnRoad(c, x, z, 12, 260)) { c.root.dispose(); continue; } c.sync(0); this.cars.push(c); }
@@ -251,13 +265,15 @@ export class Traffic {
   private putOnLine(c: Car, px: number, pz: number, r0: number, r1: number, line?: BusLine, u?: number): boolean {
     for (let k = 0; k < 12; k++) {
       const l = line ?? this.lines[Math.floor(this.r() * this.lines.length)], uu = u !== undefined ? Math.max(0, u + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 8) : 20 + this.r() * Math.max(1, l.len - 260);
-      const i = l.cum.findIndex(v => v >= uu), x = l.pts[2 * Math.max(0, i)], z = l.pts[2 * Math.max(0, i) + 1], d = Math.hypot(x - px, z - pz);
+      // Punkt und Richtung des Linienabschnitts, in dem uu liegt (früher: Richtung des folgenden Abschnitts → Bus stand oft verkehrt herum)
+      const [x, z] = linePoint(l, uu), [tx, tz] = lineTangent(l, uu), d = Math.hypot(x - px, z - pz);
       if (u === undefined && (d < r0 || d > r1)) continue;
-      const near = this.net.nearestDrive(x, NaN, z, 12); if (!near || near.p.nd || near.p.garage) continue;
-      const tx = l.pts[2 * Math.min(i + 1, l.cum.length - 1)] - x, tz = l.pts[2 * Math.min(i + 1, l.cum.length - 1) + 1] - z, dir: 1 | -1 = near.dx * tx + near.dz * tz >= 0 ? 1 : -1;
+      const near = this.net.nearestDrive(x, NaN, z, 12); if (!near || near.p.nd || near.p.garage || !this.nav.connected(near.p)) continue; // nicht auf abgeschnittene Wegstücke (Bus pendelte dort)
+      if (Math.abs(near.dx * tx + near.dz * tz) < 0.6) continue; // Straße quer zur Linie (Kreuzung, Busbahnhof): anderer Punkt
+      const dir: 1 | -1 = near.dx * tx + near.dz * tz >= 0 ? 1 : -1;
       if (near.p.oneway && dir === -1) continue;
       c.path = near.p; c.s = near.s; c.dir = dir; this.reset(c); c.lane = 0; c.off = this.net.laneOffset(c.path, dir, 0); c.speed = 5;
-      c.bus = { line: l, u: uu, next: l.stops.findIndex(s => s.u > uu + 5), dwell: 0, doors: 0, atStop: null, lost: 0 };
+      c.bus = { line: l, u: uu, next: l.stops.findIndex(s => s.u > uu + 5), dwell: 0, doors: 0, atStop: null, lost: 0, scan: 0, approach: 0, turns: 0 };
       this.place(c); this.plan(c); return true;
     }
     return false;
@@ -275,16 +291,24 @@ export class Traffic {
     const want = stars <= 0 ? 0 : Math.min(4, Math.ceil(stars * 0.8));
     while (this.police.length < want) {
       const c = this.make('police'); c.kind = 'police';
-      if (!this.putOnRoad(c, player.x, player.z, 90, 220)) { c.root.dispose(); break; }
+      if (!this.putOnRoad(c, player.x, player.z, 90, 220, this.sameNet(player))) { c.root.dispose(); break; }
       this.ensureBody(c); this.police.push(c);
     }
-    while (this.police.length > want) { const c = this.police.pop()!; if (c.kind === 'player') { this.police.push(c); break; } c.root.dispose(); }
+    while (this.police.length > want) { const c = this.police.pop()!; if (c.kind === 'player') { this.police.push(c); break; } c.root.dispose(); this.pnav.forget(c.id); }
   }
+  /** Filter: Wege im selben Teilnetz wie die Straße bei Blëtz (sonst kann die Polizei ihn nie erreichen) */
+  private sameNet(p: Vector3) {
+    const q = this.nav.nearest(p.x, p.y, p.z, 120, x => x.drive && !x.foot && !x.nd && this.nav.connected(x)), k = q ? this.nav.compOf(q.p) : -1;
+    return k < 0 ? undefined : (x: Path) => this.nav.compOf(x) === k;
+  }
+  /** Streifenwagen entfernen (Wrack); setWanted setzt bei Bedarf einen neuen ein */
+  private dropPolice(c: Car) { const i = this.police.indexOf(c); if (i >= 0) this.police.splice(i, 1); this.pnav.forget(c.id); c.root.dispose(); }
 
   // ————————————————————————— Stöße (für Team Spielgefühl) —————————————————————————
   /** Starrkörper anlegen (aus dem aktuellen Fahrzustand) */
   private ensureBody(c: Car) {
     if (c.body) return c.body;
+    this.parking.release(c);
     const b = new CarBody(c.h); b.place(c.pos, c.yaw, c.speed); if (c.man) b.v.copyFrom(c.fwd.scale(c.speed));
     c.body = b; c.man = null; c.next = null; c.rest = 0; return b;
   }
@@ -349,14 +373,23 @@ export class Traffic {
       }
     }
   }
-  /** Polizei: zum Spieler lenken, vorsichtig nahe heran, bei Hängenbleiben zurücksetzen */
+  /**
+   * Polizei: über das Straßennetz zu Blëtz (policenav.ts), die letzten ~28 m direkt und vorsichtig heran;
+   * bei Hängenbleiben zurücksetzen (Lenkung zur Route).
+   */
   private policeDrive(c: Car, dt: number, player: Vector3, playerSpeed: number) {
-    const to = player.subtract(c.pos), d = to.length();
-    let want = Math.atan2(to.x, to.z) - c.yaw; want = wrap(want);
-    if (c.stuck > 0) { c.stuck -= dt; this.driveFree(c, { throttle: -1, steer: -Math.sign(want) }, dt, 8); return d; }
-    const slow = d < 9 ? Math.max(0, (d - 5) / 4) : 1;
-    this.driveFree(c, { throttle: slow > 0.1 ? slow : -0.6 * Math.sign(c.speed), steer: Math.max(-1, Math.min(1, -want * 2.2)) * (c.speed < 0 ? -1 : 1), handbrake: Math.abs(want) > 1.4 && c.speed > 12 }, dt, 24 + playerSpeed * 0.15);
-    if (Math.abs(c.speed) < 1 && d > 10) { c.bounce += dt; if (c.bounce > 1.5) { c.stuck = 1.2; c.bounce = 0; } } else c.bounce = 0;
+    const to = player.subtract(c.pos), d = to.length(), vMax = 24 + playerSpeed * 0.15;
+    if (c.stuck > 0) { c.stuck -= dt; this.driveFree(c, { throttle: -1, steer: -Math.sign(c.navWant || 1) }, dt, 8); if (c.stuck <= 0) this.pnav.forget(c.id); return d; }
+    const cmd = c.stalled > 0 ? null : this.pnav.steer(c, dt, player.x, player.y, player.z, d, vMax);
+    let thr: number;
+    if (cmd) { thr = cmd.throttle; c.navWant = -cmd.steer; this.driveFree(c, cmd, dt, vMax); }
+    else {
+      const want = wrap(Math.atan2(to.x, to.z) - c.yaw), slow = d < 9 ? Math.max(0, (d - 5) / 4) : 1; c.navWant = want;
+      thr = slow > 0.1 ? slow : -0.6 * Math.sign(c.speed);
+      this.driveFree(c, { throttle: thr, steer: Math.max(-1, Math.min(1, -want * 2.2)) * (c.speed < 0 ? -1 : 1), handbrake: Math.abs(want) > 1.4 && c.speed > 12 }, dt, vMax);
+    }
+    // hängt fest (will fahren, kommt nicht vom Fleck)
+    if (Math.abs(c.speed) < 1 && d > 10 && thr > 0.3 && c.stalled <= 0) { c.bounce += dt; if (c.bounce > 1.5) { c.stuck = 1.2; c.bounce = 0; } } else c.bounce = 0;
     return d;
   }
 
@@ -372,7 +405,7 @@ export class Traffic {
     }
     let n = 0; const M = new Matrix();
     for (const c of this.all) {
-      if (n >= 64 || c.dormant || !c.root.isEnabled() || Vector3.DistanceSquared(c.pos, player) > 150 * 150) continue;
+      if (n >= 64 || c.dormant || c.kind === 'parked' || !c.root.isEnabled() || Vector3.DistanceSquared(c.pos, player) > 150 * 150) continue; // abgestellt: Licht aus
       const f = c.fwd; Matrix.ComposeToRef(Vector3.One(), Quaternion.FromEulerAngles(0, c.yaw, 0), new Vector3(c.pos.x + f.x * (c.halfLen + 3.1), c.pos.y + 0.08, c.pos.z + f.z * (c.halfLen + 3.1)), M);
       M.copyToArray(this.glowBuf, 16 * n++);
     }
@@ -420,7 +453,11 @@ export class Traffic {
   /** warten – nach langem gegenseitigem Warten bekommt der am längsten Wartende freie Fahrt */
   private yieldWait(c: Car, nd: JNode) {
     if (nd.grant && nd.grant !== c && this.time < nd.grantT) return false;
-    if (c.wait > 5 && !(this.inside.get(nd)?.length)) { nd.grant = c; nd.grantT = this.time + 3; this.stats.grants++; return true; }
+    // frei, wenn niemand im Knoten ist – oder nur Autos, die selbst auf mich warten (sonst Verklemmung, z. B. Parkhaus-Ebenen)
+    const ins = this.inside.get(nd) ?? [];
+    if (c.wait > 5 && !ins.some(o => !(o.blocker === c && o.speed < 0.5))) { nd.grant = c; nd.grantT = this.time + 3; this.stats.grants++; return true; }
+    // Notlösung nach 20 s: alle im Knoten stehen still (Kreis aus Warten und Auffahren, z. B. enge Parkhaus-Ebenen) → vorsichtig durch
+    if (c.wait > 20 && ins.every(o => o.speed < 0.3)) { nd.grant = c; nd.grantT = this.time + 4; c.ghost = 4; this.stats.grants++; return true; }
     return false;
   }
   /** Lücke zum Hindernis vorn (m) und dessen Geschwindigkeit */
@@ -430,6 +467,7 @@ export class Traffic {
     const consider = (d: number, v: number, o: Car | null) => { if (d < gap) { gap = d; vl = v; blocker = o; } };
     for (const o of this.all) {
       if (o === c || o.dormant || Math.abs(o.pos.y - c.pos.y) > 1.8) continue;
+      if (o.kind === 'parked' && o.park) continue; // steht in einer Bucht neben der Fahrbahn (auch an Kurven nicht im Weg)
       if (c.ghost > 0 && o.kind === 'traffic' && !o.body) continue;
       if (c.man && !o.man && o.next && o.next.node === c.man.node && o.speed < 0.5 && o.kind === 'traffic' && o.path !== c.man.to) continue; // Wartende an der Haltelinie stehen nicht in meinem Bogen
       const dx = o.pos.x - cx, dz = o.pos.z - cz; if (dx * dx + dz * dz > 60 * 60) continue;
@@ -498,8 +536,11 @@ export class Traffic {
     c.lcTo = to; c.lcT = 1.1; c.blink = to < c.lane ? 1 : -1;
   }
   private aiStep(c: Car, dt: number, people: Vector3[], player: Vector3) {
-    const rem = c.man ? 0 : this.remaining(c);
     if (c.blinkT > 0) c.blinkT -= dt; if (c.ghost > 0) c.ghost -= dt;
+    // Parken (parking.ts): rangieren; Parker biegen an einer freien Bucht ein
+    if (c.park) { if (this.parking.step(c, dt) === 'road') { c.wantPark = false; this.plan(c); } return; }
+    if (c.wantPark && (c.path.nd || c.path.garage) && !c.man && c.stalled <= 0 && this.parking.tryStart(c)) { c.wantPark = false; return; }
+    const rem = c.man ? 0 : this.remaining(c);
     // Planung und Wartepflicht
     if (!c.man && !c.next) this.plan(c);
     let stopAt = 1e9;
@@ -552,7 +593,18 @@ export class Traffic {
   /** Bus: Linienfortschritt, Halt an der Haltestelle (Türen auf, 8–14 s), Blinker beim Abfahren */
   private busLogic(c: Car, dt: number, stop: (d: number) => void) {
     const b = c.bus!, l = b.line;
-    const pr = this.lineDist(l, c.pos.x, c.pos.z, b.u - 15, b.u + 50); if (pr.d < 25) { b.u = Math.max(b.u, pr.u); b.lost = 0; } else b.lost += dt;
+    const pr = this.lineDist(l, c.pos.x, c.pos.z, b.u - 15, b.u + 50);
+    if (pr.d < 25) { b.u = Math.max(b.u, pr.u); b.lost = 0; b.approach = 0; } else if (b.approach > 0) b.approach -= dt; else b.lost += dt;
+    // nach einem Umweg (Linie führt durch einen Busbahnhof ohne Fahrweg): weiter vorn wieder einsteigen, in Fahrtrichtung
+    b.scan -= dt;
+    if (b.scan <= 0 && pr.d > 6) {
+      b.scan = 1; const q = this.lineDist(l, c.pos.x, c.pos.z, b.u + 50, b.u + 800);
+      if (q.d < 10) { const [tx, tz] = lineTangent(l, q.u), f = c.fwd; if (tx * f.x + tz * f.z > 0.6) { b.u = q.u; b.lost = 0; b.approach = 0; } }
+    }
+    // Linienende (Wendepunkt): nächste Linie, deren Anfang in der Nähe liegt – statt ziellos um den Busbahnhof zu kreisen
+    // letzte Haltestelle noch anfahren, auch wenn dahinter kein Fahrweg mehr folgt (nur wenn sie selbst an einer Straße liegt)
+    const anc = lineAnchors(l, this.nav), stAhead = l.stops[b.next], serve = !!stAhead && stAhead.u - b.u < 150 && anc.some(a => Math.abs(a.u - stAhead.u) < 40);
+    if (b.dwell <= 0 && (b.u > l.len - 30 || (!anchorAfter(anc, b.u + 40) && !serve))) { this.nextLine(c); return; }
     if (b.dwell > 0) {
       b.dwell -= dt; b.doors = Math.min(1, b.doors + dt * 1.5); stop(0.01);
       if (b.dwell < 1.2) b.doors = Math.max(0, b.doors - dt * 3);
@@ -570,6 +622,17 @@ export class Traffic {
     }
   }
 
+  /** Bus am Linienende: auf eine Linie wechseln, die in der Nähe beginnt (gleiche Nummer bevorzugt, z. B. Gegenrichtung) */
+  private nextLine(c: Car) {
+    const b = c.bus!, l = b.line; let best: BusLine | null = null, bu = 0, bd = 700;
+    for (const m of this.lines) {
+      if (m === l) continue; const a = lineAnchors(m, this.nav); if (!a.length) continue;
+      const d = Math.hypot(a[0].x - c.pos.x, a[0].z - c.pos.z) + (m.ref === l.ref ? 0 : 150); if (d < bd) { bd = d; best = m; bu = a[0].u; }
+    }
+    if (!best) { b.lost = Math.max(b.lost, 21); return; } // keine Anschlusslinie: außer Sicht neu einsetzen
+    b.line = best; b.u = Math.max(0, bu - 1); b.next = best.stops.findIndex(s => s.u > b.u + 5); b.approach = 120; b.lost = 0; b.turns++; this.stats.busLineChanges++;
+  }
+
   // ————————————————————————— Hauptschleife —————————————————————————
   update(dt: number, player: Vector3, playerCar: Car | null, playerSpeed: number, drive: DriveInput | null, people: Vector3[]) {
     this.time += dt;
@@ -578,9 +641,17 @@ export class Traffic {
     this.registry();
     // Verkehr
     for (const c of this.cars) {
+      if (c.park && (c.kind === 'player' || Math.hypot(c.pos.x - c.park.spot.x, c.pos.z - c.park.spot.z) > (c.park.phase === 'parked' ? 1.5 : 25))) this.parking.release(c); // gestohlen / weggeschleudert
       if (c.kind === 'player' || c.dormant) continue;
       const dp = Vector3.Distance(c.pos, player);
-      if (c.kind === 'parked') { if (c.body && dp < 200) this.restBody(c, dt); if (dp > 500) { c.kind = 'traffic'; this.respawn(c, player); } continue; }
+      if (c.kind === 'parked') {
+        if (c.park && !c.body) { // von der KI geparkt: steht, fährt nach einer Weile wieder aus
+          const vis = dp < this.viewDist; if (c.root.isEnabled() !== vis) c.root.setEnabled(vis);
+          if (c.stalled > 0) c.stalled -= dt; else if (dp < 450 && this.parking.waitDone(c, dt, density(this.hour))) this.parking.leave(c, this.all);
+        } else if (c.body && dp < 200) this.restBody(c, dt);
+        if (dp > 500) { c.kind = 'traffic'; this.respawn(c, player); }
+        continue;
+      }
       if (dp > 450 || c.lost || (c.wait > 60 && dp > this.viewDist) || (c.bus && (c.bus.lost > 20 || c.bus.u > c.bus.line.len - 25) && dp > this.viewDist)) { if (!this.respawn(c, player)) continue; }
       if (c.body) this.restBody(c, dt);
       else { this.aiStep(c, dt, people, player); engine(c.h, c.speed, Math.max(0, c.acc / 2), c.eng, dt); c.rpm = c.eng.rpm; c.gear = c.eng.gear; c.load = c.eng.load; }
@@ -593,12 +664,19 @@ export class Traffic {
       for (const p of people) if (Math.abs(playerCar.speed) > 3 && touches(playerCar, p)) this.onHitPerson?.(p, Math.abs(playerCar.speed));
     }
     // Polizei jagt
-    let near: Car | null = null, nd = 1e9;
-    for (const c of this.police) {
+    let near: Car | null = null, nd = 1e9; this.pnav.frame();
+    for (const c of [...this.police]) {
       if (c.kind === 'player') { continue; }
       const d = c.wreck ? Vector3.Distance(c.pos, player) : this.policeDrive(c, dt, player, playerSpeed);
       if (c.body && c.body.upright < 0.3) c.wreck = true;
-      if (d > 600) { this.putOnRoad(c, player.x, player.z, 90, 220); this.ensureBody(c); }
+      // Wrack (umgekippt, explodiert): nach einer Weile und nicht direkt bei Blëtz durch einen neuen Wagen ersetzen (setWanted)
+      if (c.wreck || c.stalled > 1e8) { c.deadT += dt; if (c.deadT > 8 && d > 60) { this.dropPolice(c); continue; } } else c.deadT = 0;
+      // kommt lange nicht näher (verbaut, verirrt) oder viel zu weit weg: neu auf eine Straße 90–160 m vor Blëtz
+      if (d < c.best - 5) { c.best = d; c.bestT = 0; } else c.bestT += dt;
+      if (d > 600 || ((c.bestT > 25 || this.pnav.failCount(c.id) > 3) && d > 90 && c.stalled < 1e5 && !c.wreck)) {
+        if (this.putOnRoad(c, player.x, player.z, 90, d > 600 ? 220 : 160, this.sameNet(player))) this.ensureBody(c);
+        this.pnav.forget(c.id); c.best = 1e9; c.bestT = 0; this.stats.policeReplaced++;
+      }
       c.sync(dt); if (d < nd && !c.wreck) { nd = d; near = c; }
     }
     // Blaulicht am nächsten Polizeiwagen
@@ -689,6 +767,7 @@ export class Traffic {
     for (let t = 0; t < seconds; t += step) {
       this.signals?.update(step); this.time += step; this.density(center); this.registry();
       for (const c of this.cars) {
+        if (c.kind === 'parked' && c.park && !c.dormant) { if (c.stalled > 0) c.stalled -= step; else if (this.parking.waitDone(c, step, density(this.hour))) this.parking.leave(c, this.all); continue; }
         if (c.kind !== 'traffic' || c.dormant) continue;
         if (Vector3.Distance(c.pos, center) > 450 || c.lost) this.respawn(c, center);
         if (c.body) { this.restBody(c, step); continue; }
@@ -698,7 +777,7 @@ export class Traffic {
         if (c.speed < 0.3 && !red && !(c.bus && c.bus.dwell > 0)) { const w = (wait.get(c) ?? 0) + step; wait.set(c, w); waitMax.set(c, Math.max(waitMax.get(c) ?? 0, w)); } else wait.set(c, 0);
         vs += c.speed; n++;
         // Rechtsverkehr: Versatz zur Wegmitte in Fahrtrichtung muss ≥ 0 sein (Zweirichtungsstraßen)
-        if (!c.man && !c.path.oneway && c.lcT <= 0) { laneN++; if (c.off < 0.2) laneErr++; }
+        if (!c.man && !c.park && !c.path.oneway && c.lcT <= 0) { laneN++; if (c.off < 0.2) laneErr++; }
       }
     }
     let jamRa = 0; for (const c of this.cars) if (c.kind === 'traffic' && !c.dormant && c.path.t === 'ra' && (wait.get(c) ?? 0) > 30) jamRa++;
@@ -719,9 +798,9 @@ function manDir(m: Man) { const d = bezD(m.P, lutT(m, m.u)), L = Math.hypot(d[0]
  * Stellplätze auf offenen Parkplätzen (OSM amenity=parking), Belegung ~65 %, nächstgelegene zuerst:
  * – entlang der Fahrgassen (service=parking_aisle) beidseitig quer, Stellplatz 2,5 × 5 m;
  * – Parkplätze ohne Fahrgassen: Reihen quer zur längsten Kante (Fahrgasse 6 m).
- * Nie auf Straßen und nie in Gebäuden.
+ * Nie auf Straßen und nie in Gebäuden. freeOut (optional) erhält die leer gebliebenen Buchten.
  */
-export function parkingSpots(w: WorldData, height: (x: number, z: number) => number, max: number, near: [number, number]): ParkSpot[] {
+export function parkingSpots(w: WorldData, height: (x: number, z: number) => number, max: number, near: [number, number], freeOut?: ParkSpot[]): ParkSpot[] {
   const r = rng(9090), all: ParkSpot[] = [], lots = (w.osm.areas.parking || []).filter(f => f.length >= 6);
   const segs: number[] = [], aisles: number[] = [];
   for (const rd of w.roads) for (let i = 0; i + 5 < rd.p.length; i += 3) (rd.nd ? aisles : segs).push(rd.p[i], rd.p[i + 1], rd.p[i + 3], rd.p[i + 4], rd.hw);
@@ -743,7 +822,7 @@ export function parkingSpots(w: WorldData, height: (x: number, z: number) => num
     if (!lots.some(f => corners.every(([cx, cz]) => pip(cx, cz, f)))) return;
     if (!free(x, z, yaw) || dist(segs, x, z, 2.4) || corners.some(([cx, cz]) => dist(aisles, cx, cz, 0.1)) || blds.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.f))) return;
     const k = tk(x, z); (taken.get(k) ?? taken.set(k, []).get(k)!).push([x, z, yaw]);
-    if (r() < 0.65) all.push([x, height(x, z) + 0.045, z, yaw + (r() - 0.5) * 0.06]);
+    if (r() < 0.65) all.push([x, height(x, z) + 0.045, z, yaw + (r() - 0.5) * 0.06]); else freeOut?.push([x, height(x, z) + 0.045, z, yaw]);
   };
   // 1) entlang der Fahrgassen
   for (let i = 0; i < aisles.length; i += 5) {
@@ -762,5 +841,7 @@ export function parkingSpots(w: WorldData, height: (x: number, z: number) => num
       const bb = b + db; tryPut(ux * a + vx * bb, uz * a + vz * bb, Math.atan2(vx * face, vz * face));
     }
   }
-  return all.map(s => [s, Math.hypot(s[0] - near[0], s[2] - near[1])] as const).sort((p, q) => p[1] - q[1]).slice(0, max).map(p => p[0]);
+  const sorted = all.map(s => [s, Math.hypot(s[0] - near[0], s[2] - near[1])] as const).sort((p, q) => p[1] - q[1]).map(p => p[0]);
+  freeOut?.push(...sorted.slice(max)); // freie Buchten (für das Parken der KI-Autos)
+  return sorted.slice(0, max);
 }
