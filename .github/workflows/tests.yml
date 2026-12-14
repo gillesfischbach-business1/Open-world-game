@@ -11,14 +11,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    # Der Test ist groß geworden (>100 Prüfungen): in 4 Teilen parallel, jeder Teil für sich unter der Zeitgrenze
+    # Der Test ist groß geworden (>140 Prüfungen): in 5 Teilen parallel. Verkehr allein braucht auf den GitHub-Rechnern
+    # rund 40 Minuten (10 Spielminuten Verkehr mit Parken, Polizei-Wegsuche, Busse) – daher eigener Teil und 75 Minuten Zeitgrenze.
     name: Gesamttest (${{ matrix.teil }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        teil: ['Desktop,Steuerung', 'Luxemburg,Nacht,Handy,Ladebildschirm', 'Ton,Spielgefühl,Optik', 'Verkehr,Bletz']
+        teil: ['Desktop,Steuerung', 'Luxemburg,Nacht,Handy,Ladebildschirm', 'Ton,Spielgefühl,Optik', 'Verkehr', 'Bletz']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
