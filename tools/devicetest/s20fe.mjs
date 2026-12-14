@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { S20FE } from './s20fe/profil.mjs';
 import { schaetze, bericht, KAT } from './s20fe/modell.mjs';
+import { profilAuswerten } from './s20fe/profil_js.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +34,7 @@ const NAME = arg('--name', 'aktuell');
 const ORTE = arg('--orte', 'alle');
 const QUERY = arg('--query', '');
 const SCHNELL = process.argv.includes('--schnell');
+const PROFIL = process.argv.includes('--profil'); // Prozessorzeit je Spiel-System (braucht Build mit --sourcemap)
 fs.mkdirSync(OUT, { recursive: true });
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error(`${DIST}/index.html fehlt – zuerst npm run build`); process.exit(2); }
 
@@ -94,20 +96,29 @@ try {
     }, o);
     await bilder(SCHNELL ? 25 : 45); // Nachladen (Menschen, Autos, Gras um die Figur)
     // a) Prozessorzeit: Bilder ohne Synchronisierung
-    const cpu = await page.evaluate(async () => { for (let i = 0; i < 7; i++) await new Promise(r => requestAnimationFrame(r)); return window.__sim.frames.slice(-6).filter(f => f.draws > 0).map(f => f.jsMs); });
+    const cpu = await page.evaluate(async () => { for (let i = 0; i < 13; i++) await new Promise(r => requestAnimationFrame(r)); return window.__sim.frames.slice(-12).filter(f => f.draws > 0).map(f => f.jsMs); });
+    // a2) Prozessorzeit je Spiel-System (Stichproben-Profil über 40 Bilder)
+    let profil = null;
+    if (PROFIL && /Plaza.*50|Diagnose|Bahnhof.*50|Verkehr.*50/.test(o.name)) {
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start');
+      await bilder(40);
+      const { profile } = await cdp.send('Profiler.stop'); await cdp.detach();
+      profil = await profilAuswerten(profile, 40, DIST);
+    }
     // b) Grafikarbeit: 2 Bilder mit Zeitmessung je Zeichenaufruf
     await page.evaluate(() => { window.__sim.timeDraws = true; });
     await bilder(2);
     await page.evaluate(() => { window.__sim.timeDraws = false; });
     const daten = await page.evaluate(() => {
-      const S = window.__sim, fr = S.frames.slice(-3).filter(f => f.timed);
+      const S = window.__sim, fr = S.frames.slice(-4).filter(f => f.timed);
       const e = window.__letz.engine, r = window.__letz.perf.report();
-      return { frames: fr.map(f => ({ draws: f.draws, verts: f.verts, inst: f.inst, clears: f.clears, fbSwitch: f.fbSwitch, passes: f.passes, list: f.list })),
+      return { frames: fr.map(f => ({ syncMs: f.syncMs, draws: f.draws, verts: f.verts, inst: f.inst, clears: f.clears, fbSwitch: f.fbSwitch, passes: f.passes, list: f.list })),
         render: [e.getRenderWidth(), e.getRenderHeight()], scale: r.scale, steps: r.steps, texMB: S.texBytes / 1048576, bufMB: S.bufBytes / 1048576,
         aktiveMeshes: window.__letz.scene.getActiveMeshes().length };
     });
     await page.screenshot({ path: path.join(OUT, `${NAME}_${o.idx}_${ergebnisse.length}.png`), timeout: 180000 }).catch(() => {});
-    const e = { ort: o.name, abschnitt: o.abschnitt, cpuJsMs: cpu, ...daten };
+    const e = { ort: o.name, abschnitt: o.abschnitt, cpuJsMs: cpu, profil, ...daten };
     e.schaetzung = schaetze(e);
     ergebnisse.push(e);
     log(`${o.name}: ${daten.frames[0]?.draws ?? '?'} Zeichenaufrufe, ${((daten.frames[0]?.verts ?? 0) / 1e6).toFixed(2)} Mio. Eckpunkte → ~${e.schaetzung.bildMs.toFixed(1)} ms (${e.schaetzung.fps} FPS, Engpass ${e.schaetzung.engpass})`);

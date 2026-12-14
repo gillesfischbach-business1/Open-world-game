@@ -140,7 +140,11 @@ async function main() {
   setLoad(0.82, 'Leit setzen'); people.spawn(start.x, start.z); setLoad(0.84, 'Autoen setzen'); traffic.spawn(start.x, start.z); setLoad(0.86, 'Schied');
   // weitere Figuren im Hintergrund nachladen (mehr Vielfalt, ohne den Start zu bremsen)
   const restLoaded = new Promise<void>(res => setTimeout(() => people.loadRest(() => (car ? car.pos : player.position), Math.round(nPeople * 0.5)).catch(e => console.warn('Figuren', e)).finally(() => res()), 1500));
-  env.addCasters([...buildings, ...parked.meshes, ...garages.meshes.filter(m => /beton|stahl/.test(m.name)), ...(hq ? props : props.filter(p => !/^(shrub|street_lamp)/.test(p.name))), ...heroMeshes, ...traffic.cars.flatMap(c => c.meshes)]);
+  // Handy: Autos und Kleinzeug werfen keine Schatten in die Schattenkarte (dafür gibt es Kontaktschatten, src/fx/look.ts).
+  // S20-FE-Simulator: Autos waren 380 von 616 Zeichenaufrufen der Schattenkarte, geparkte Autos allein 2,5 Mio. Eckpunkte.
+  const mobCast = perf.device.mobile;
+  env.addCasters([...buildings, ...garages.meshes.filter(m => /beton|stahl/.test(m.name)), ...heroMeshes,
+    ...(mobCast ? [] : [...parked.meshes, ...(hq ? props : props.filter(p => !/^(shrub|street_lamp)/.test(p.name))), ...traffic.cars.flatMap(c => c.meshes)])]);
   if (hq) { env.addCasters(people.casters()); env.addCasters(trees); }
   for (const m of [terrain, ...roads, ...buildings, ...grd.ground, ...grd.solid, ...cafe.meshes]) m.receiveShadows = true;
   // Feste Welt: Begrenzungen nicht jedes Bild neu berechnen

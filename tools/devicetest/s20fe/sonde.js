@@ -69,11 +69,18 @@
   wrap('bindFramebuffer', function (o, a) { if (a[0] === 0x8D40 || a[0] === 0x8CA9) { if (curFb !== a[1]) { curFb = a[1]; sim.frame && sim.frame.fbSwitch++; } } return o.apply(this, a); });
   wrap('viewport', function (o, a) { vw = a[2]; vh = a[3]; return o.apply(this, a); });
   const fbIds = new WeakMap(); let fbN = 0; const fbId = fb => { if (!fb) return 0; let i = fbIds.get(fb); if (!i) { i = ++fbN; fbIds.set(fb, i); } return i; };
+  // Warten, bis die Software-Grafik alles bisher Befohlene ausgeführt hat: 1 Pixel vom Bildschirm lesen
+  // (gl.finish wartet in Chrome nicht zuverlässig). Lese-Ziel kurz auf den Bildschirm, dann zurück.
+  const px = new Uint8Array(4), bindFb = pr.bindFramebuffer;
+  const sync = gl => { bindFb.call(gl, 0x8CA8 /* READ_FRAMEBUFFER */, null); gl.readPixels(0, 0, 1, 1, 0x1908, 0x1401, px); bindFb.call(gl, 0x8CA8, curFb); };
   const record = (gl, o, a, count, inst, isClear) => {
     const f = sim.frame; sim.gl = gl;
     if (!f) return o.apply(gl, a);
     let ms = 0, r;
-    if (f.timed) { gl.finish(); const t = realNow(); r = o.apply(gl, a); gl.finish(); ms = realNow() - t; } else r = o.apply(gl, a);
+    if (f.timed) {
+      if (f.syncMs === undefined) { sync(gl); let t9 = realNow(); for (let k = 0; k < 8; k++) sync(gl); f.syncMs = (realNow() - t9) / 8; } // Eigenkosten der Messung
+      sync(gl); const t = realNow(); r = o.apply(gl, a); sync(gl); ms = Math.max(0, realNow() - t - f.syncMs);
+    } else r = o.apply(gl, a);
     const key = fbId(curFb) + ':' + vw + 'x' + vh;
     let p = f.passes.get(key); if (!p) { p = { fb: fbId(curFb), w: vw, h: vh, draws: 0, verts: 0, clears: 0, ms: 0 }; f.passes.set(key, p); }
     if (isClear) { f.clears++; p.clears++; p.ms += ms; return r; }

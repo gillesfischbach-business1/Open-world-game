@@ -97,7 +97,8 @@ export function buildGround(w: WorldData, scene: Scene, mats: Materials, height:
     if (detail >= 1) for (let i = 0; i + 3 < f.length; i += 2) {
       const ax = f[i], az = f[i + 1], bx = f[i + 2], bz = f[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
       const nx = -(bz - az) / L, nz = (bx - ax) / L, ya = height(ax, az) + o[i / 2] + 0.12, yb = height(bx, bz) + o[i / 2 + 1] + 0.12;
-      for (const s of [-0.75, 0.75]) for (const [d0, d1, h0, h1] of [[-0.035, 0.035, 0.17, 0.17], [-0.035, -0.035, 0, 0.17], [0.035, 0.035, 0.17, 0]]) {
+      // Handy (detail 1): nur die Schienenoberseite – die Seitenflächen sind 17 cm hoch und kosteten 2/3 der ~490 000 Eckpunkte
+      for (const s of [-0.75, 0.75]) for (const [d0, d1, h0, h1] of (detail >= 2 ? [[-0.035, 0.035, 0.17, 0.17], [-0.035, -0.035, 0, 0.17], [0.035, 0.035, 0.17, 0]] : [[-0.035, 0.035, 0.17, 0.17]])) {
         const q = [[ax + nx * (s + d0), ya + h0, az + nz * (s + d0)], [bx + nx * (s + d0), yb + h0, bz + nz * (s + d0)], [bx + nx * (s + d1), yb + h1, bz + nz * (s + d1)], [ax + nx * (s + d1), ya + h1, az + nz * (s + d1)]];
         if (h0 === h1) rails.quadUp(q, [[0, 0], [L, 0], [L, 1], [0, 1]]); else rails.quad(q, [[0, 0], [L, 0], [L, 1], [0, 1]]);
       }

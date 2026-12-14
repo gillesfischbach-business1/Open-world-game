@@ -54,6 +54,8 @@ function passArt(p, render) {
 /** Schätzung für einen Ort (ein Eintrag aus s20fe.mjs) */
 export function schaetze(e) {
   const f = e.frames[0]; if (!f) return { bildMs: NaN, fps: 0, engpass: '?', teile: {} };
+  // zwei gemessene Bilder am selben Ort: je Zeichenaufruf das Minimum (Störungen durch andere Prozesse herausfiltern)
+  const g = e.frames[1]; if (g && g.list.length === f.list.length) f.list.forEach((d, i) => { const h = g.list[i]; if (h.m === d.m && h.n === d.n) d.ms = Math.min(d.ms, h.ms); });
   const teile = {}; let gpu = 0, sw = 0;
   const art = new Map(f.passes.map(p => [`${p.fb}:${p.w}x${p.h}`, passArt(p, e.render)]));
   for (const d of f.list) {
