@@ -114,7 +114,7 @@ export class Combat {
   fire(lvl = 0) {
     const P = this.player, cost = this.cost(lvl); if (this.energy < ZAP.cost) return null;
     this.energy = Math.max(0, this.energy - cost); this.stats.fired++;
-    if (P.netted > 0) { P.netted = 0; this.zap.sparks(P.position, 30); this.hooks.say(['Den Netz ass verbrannt!', 'Das Netz ist verbrannt!']); } // Blitz befreit aus dem Fangnetz
+    if (P.netted > 0) { P.netted = 0; this.zap.sparks(P.position, 30); this.hooks.say(['D\'Netz ass verbrannt!', 'Das Netz ist verbrannt!']); } // Blitz befreit aus dem Fangnetz
     audio.play('blitz_zap', P.position, { vol: 0.8 + lvl * 0.2 }); if (lvl > 0.5) { audio.play('donner_nah', P.position); audio.play('bruellen', P.position, { vol: 0.8 }); audio.duck(0.6); } P.bletz.flash();
     const from = P.position.add(new Vector3(0, 0.15, 0)).add(P.forward.scale(0.4)), fwd = P.forward;
     const hit = new Set<unknown>(), first = this.best(from, fwd, ZAP.range + (ZAP.rangeCharged - ZAP.range) * lvl, 0.45, hit);

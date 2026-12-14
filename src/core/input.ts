@@ -54,7 +54,7 @@ export class Input {
       const up = () => this.touchHeld.delete(a); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
       btns.append(b); return b;
     };
-    mk('ZAP', 'zap', 'zap'); this.actBtn = mk('E', 'act', 'act'); mk('LAAF', 'sprint'); mk('SPRANG', 'jump', 'main');
+    mk('ZAP', 'zap', 'zap'); this.actBtn = mk('E', 'act', 'act'); mk('LAF', 'sprint'); mk('SPRANG', 'jump', 'main');
     hud.append(btns);
   }
 

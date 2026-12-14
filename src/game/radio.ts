@@ -22,18 +22,18 @@ const ITEMS: Item[] = [
   { id: 'r_ident', l: ['Radio Belval, 100,komma Blëtz – de Sender mat Spannung!', 'Radio Belval, 100,komma Blitz – der Sender mit Spannung!'] },
   s => ({ id: 'r_zeit', l: [`Et ass ${hh(s.hour)}. ${s.hour < 11 ? 'Gudde Moien' : s.hour < 18 ? 'Gudde Mëtteg' : 'Gudden Owend'}, Minett!`, `Es ist ${hh(s.hour)}. ${s.hour < 11 ? 'Guten Morgen' : s.hour < 18 ? 'Guten Tag' : 'Guten Abend'}, Minett!`] }),
   s => { const k = Math.floor(s.hour * 7) % STAU.length; return { id: 'r_stau' + k, l: [`Verkéiersinfo: ${STAU[k][0]}`, `Verkehrsinfo: ${STAU[k][1]}`] }; },
-  s => s.heat > 0 ? { id: 'r_police', l: ['Opgepasst: d\'Police sicht e klenge Léiw an engem Auto, deen net him gehéiert. Wann Dir him begéint: wénkt fein!', 'Achtung: Die Polizei sucht einen kleinen Löwen in einem Auto, das ihm nicht gehört. Wenn Sie ihm begegnen: freundlich winken!'] } : null,
+  s => s.heat > 0 ? { id: 'r_police', l: ['Opgepasst: d\'Police sicht e klenge Léiw an engem Auto, deen him net gehéiert. Wann Dir him begéint: wénkt frëndlech!', 'Achtung: Die Polizei sucht einen kleinen Löwen in einem Auto, das ihm nicht gehört. Wenn Sie ihm begegnen: freundlich winken!'] } : null,
   { id: 'r_wieder', l: ['D\'Wieder: muer Reen, iwwermuer Reen, an um Weekend … och Reen. Prabbeli net vergiessen!', 'Das Wetter: morgen Regen, übermorgen Regen, und am Wochenende … auch Regen. Regenschirm nicht vergessen!'] },
   { id: 'r_song1', l: ['Elo um Plang: „De Léiw vum Minett“ vun de Rout Äerd Rockers.', 'Jetzt im Programm: „Der Löwe vom Minett“ von den Rote-Erde-Rockern.'] },
   { id: 'r_song2', l: ['Ee vun eisen Nolauschterer wënscht sech: „Kachkéis um Mound“. Gutt Wiel!', 'Ein Hörer wünscht sich: „Kochkäse auf dem Mond“. Gute Wahl!'] },
   { id: 'r_werbung1', l: ['Gromperekichelcher vun der Plaza – sou knaschteg, Dir héiert se bis an d\'Rockhal!', 'Kartoffelpuffer von der Plaza – so knusprig, man hört sie bis in die Rockhal!'] },
-  { id: 'r_werbung2', l: ['Wunneng ze verlounen: 12 m², Vue op de Kran, nëmmen 2.600 Euro de Mount. Schnäppchen!', 'Wohnung zu vermieten: 12 m², Blick auf den Kran, nur 2.600 Euro im Monat. Schnäppchen!'] },
+  { id: 'r_werbung2', l: ['Wunneng ze verlounen: 12 m², Vue op de Kran, nëmmen 2.600 Euro de Mount. Eng Affär!', 'Wohnung zu vermieten: 12 m², Blick auf den Kran, nur 2.600 Euro im Monat. Schnäppchen!'] },
   { id: 'r_tram', l: ['Nei vum Tram op Belval: d\'Pläng gi weider geplangt. Mir halen Iech um Lafenden.', 'Neues von der Tram nach Belval: Die Pläne werden weiter geplant. Wir halten Sie auf dem Laufenden.'] },
   { id: 'r_sprooch', l: ['Moien, bonjour, olá, hello a gudde Moien un all eis Nolauschterer – och déi, déi nëmmen d\'Musek verstinn.', 'Hallo, bonjour, olá, hello und guten Morgen an alle Hörer – auch die, die nur die Musik verstehen.'] },
-  { id: 'r_fouer', l: ['Wien dës Joer op d\'Fouer geet: Bréng Hunger mat – a vill Mënz fir d\'Autoscooteren.', 'Wer dieses Jahr auf die Schueberfouer geht: Hunger mitbringen – und viel Kleingeld für den Autoscooter.'] },
-  s => s.place === 'furnace' ? { id: 'r_ofen', l: ['Dir fuert grad laanscht d\'Héichiewen? Kuckt erop – 93 Meter Industriegeschicht!', 'Sie fahren gerade an den Hochöfen vorbei? Schauen Sie hoch – 93 Meter Industriegeschichte!'] } : null,
+  { id: 'r_fouer', l: ['Wien dëst Joer op d\'Fouer geet: Bréng Hunger mat – a vill Mënz fir d\'Autoscooteren.', 'Wer dieses Jahr auf die Schueberfouer geht: Hunger mitbringen – und viel Kleingeld für den Autoscooter.'] },
+  s => s.place === 'furnace' ? { id: 'r_ofen', l: ['Dir fuert grad laanscht d\'Héichiewen? Kuckt erop – ronn 80 Meter Industriegeschicht!', 'Sie fahren gerade an den Hochöfen vorbei? Schauen Sie hoch – rund 80 Meter Industriegeschichte!'] } : null,
   s => s.place === 'rockhal' ? { id: 'r_rockhal', l: ['Bei der Rockhal? Haut den Owend gëtt et laut. Ouerestoppe sinn eng gutt Iddi.', 'An der Rockhal? Heute Abend wird es laut. Ohrstöpsel sind eine gute Idee.'] } : null,
-  s => s.hour >= 22 || s.hour < 5 ? { id: 'r_nuecht', l: ['Fir all d\'Nuechtfuerer: fuert virsiichteg heem – an net an d\'Rockhal-Mauer.', 'Für alle Nachtfahrer: Fahrt vorsichtig – und nach Hause, nicht in die Rockhal-Mauer.'] } : null,
+  s => s.hour >= 22 || s.hour < 5 ? { id: 'r_nuecht', l: ['Fir all d\'Nuechtfuerer: fuert virsiichteg heem – an net an d\'Rockhal-Mauer.', 'Für alle Nachtfahrer: Fahrt vorsichtig nach Hause – und nicht in die Rockhal-Mauer.'] } : null,
 ];
 
 export class Radio {
