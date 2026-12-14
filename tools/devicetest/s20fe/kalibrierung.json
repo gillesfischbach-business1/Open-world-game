@@ -1,0 +1,5 @@
+{
+  "stand": "Vorwerte aus Datenblättern (noch nicht geeicht)",
+  "werte": { "swFaktor": 0.025, "proEckpunkt": 0.0000025, "proAufrufGpu": 0.004, "proZielPixel": 0.0000008, "proAufrufTreiber": 0.035, "cpuFaktor": 2.5, "fix": 0.5 },
+  "anker": []
+}
