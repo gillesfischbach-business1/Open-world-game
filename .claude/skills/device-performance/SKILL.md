@@ -44,6 +44,24 @@ Konsolenfehler. Bericht: `devicetest-out/report.md`, Bildschirmfotos `devicetest
 - Die FPS aus der Emulation **nicht** als Leistung berichten – sie messen den Container, nicht das Gerät.
 - Bildschirmfotos ansehen (Read-Werkzeug): Ist alles lesbar, nichts verdeckt?
 
+### 3b. S20-FE-Simulator (Kosten je Bestandteil, ohne Handy)
+Ahmt das Samsung Galaxy S20 FE des Nutzers nach (Bildschirm, Pixeldichte, Adreno-650-Name, Speicher,
+gelernte Stufe) und zählt **jeden Zeichenaufruf** mit Zeit, Eckpunkten und Mesh-Namen. Ein Kostenmodell,
+geeicht an echten Messungen vom Handy (`tools/devicetest/s20fe/kalibrierung.json`), rechnet das in
+geschätzte Bildraten je Teilstrecke um und nennt den Engpass (Grafikchip, Treiber, Prozessor).
+```bash
+npm run sim:s20fe                       # baut mit Quellkarten und misst alle Orte (~15 min, im Hintergrund)
+node tools/devicetest/s20fe.mjs --dist test-out/s20fe-dist --orte diag --schnell   # nur Diagnose-Platz
+node tools/devicetest/s20fe.mjs --neu-bewerten <lauf>.json   # alte Messung mit neuen Eichwerten
+```
+Bericht `test-out/s20fe/<name>.md`: Tabelle je Strecke, Grafikchip-Anteile (Schatten, Boden, Gebäude,
+Nachbearbeitung …), mit `--profil` die Prozessorzeit je Spiel-System (Havok, Babylon-Teile, eigene Dateien).
+- **Vorher/nachher vergleichen**, nicht die absolute Zahl glauben: die Schätzung liegt ±15 % neben dem Handy.
+- Eichen: nach jeder echten Messung (Schritt 4) die Fassung von damals bauen, simulieren und in
+  `kalibrierung.json` → `anker` eintragen; Faktoren so wählen, dass Schätzung ≈ echt.
+- Bewährte Funde (Dez. 2026): Autos in der Schattenkarte (380 von 616 Aufrufen), Gleise mit 490 000 Eckpunkten,
+  PBR-Detailkarte auf dem Gelände (Normalen je Pixel), großer Bloom-Kern.
+
 ### 4. Echte Messung auf dem Handy des Nutzers
 Das ist die einzige Quelle für echte Bildraten. Zwei Wege:
 

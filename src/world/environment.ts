@@ -74,7 +74,9 @@ export class Environment {
     // Nachbearbeitung: Filmkurve, leichte Farbabstimmung (weiches, leicht kühles Luxemburger Licht), dezentes Leuchten
     const p = this.pipeline = new DefaultRenderingPipeline('bild', true, scene, [camera]);
     p.samples = P.msaa; p.fxaaEnabled = P.msaa === 1;
-    p.bloomEnabled = P.bloom; p.bloomThreshold = 0.9; p.bloomWeight = 0.22; p.bloomKernel = quality === 'low' ? 32 : 64; p.bloomScale = 0.5;
+    p.bloomEnabled = P.bloom; p.bloomThreshold = 0.9; p.bloomWeight = 0.22; // Leuchten: zwei Weichzeichner-Durchgänge waren auf dem Handy die teuersten Nachbearbeitungs-Schritte (S20-FE-Simulator) –
+    // unter 'high' kleinerer Kern und kleineres Zwischenbild, sieht bei 0,22 Stärke gleich aus
+    p.bloomKernel = quality === 'high' ? 64 : 32; p.bloomScale = quality === 'high' ? 0.5 : 0.35;
     p.imageProcessingEnabled = true;
     const ip = p.imageProcessing; ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
     ip.exposure = 1; ip.contrast = 1.08; ip.vignetteEnabled = true; ip.vignetteWeight = 0.9; ip.vignetteColor = new Color4(0, 0, 0, 0);

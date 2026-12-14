@@ -28,14 +28,20 @@ export function buildTerrain(w: WorldData, scene: Scene, mats: Materials, ortho:
     const t = new Texture(`./data/ortho/boden_${ortho}.webp`, scene, false, false, Texture.TRILINEAR_SAMPLINGMODE);
     t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = ortho === 'h' ? 8 : 4;
     m.albedoTexture = t; m.albedoColor = new Color3(0.74, 0.74, 0.72); m.metallic = 0; m.roughness = 0.95; m.environmentIntensity = 0.8;
-    // Detailkarte (R = Helligkeit um 0,5, G/A = Normale, B = Rauheit), 3-m-Kachel
+    // Detailkarte (R = Helligkeit um 0,5, G/A = Normale, B = Rauheit), 3-m-Kachel. Nur am PC: sie schaltet im
+    // PBR-Shader die Normalen-Berechnung je Pixel ein – das Gelände deckt fast den ganzen Bildschirm
+    // (S20-FE-Simulator, tools/devicetest/s20fe.mjs).
+    if (ortho === 'm' && !new URLSearchParams(location.search).has('bodendetail')) { mat = m; return finish(); }
     const d = new Texture('./data/ortho/detail.webp', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
     d.uScale = W / 3; d.vScale = D / 3;
     m.detailMap.texture = d; m.detailMap.isEnabled = true; m.detailMap.diffuseBlendLevel = 0.5; m.detailMap.bumpLevel = 0.6; m.detailMap.roughnessBlendLevel = 0;
     mat = m;
   }
-  const m = g.build('gelaende', scene, mat, { normals: true })!;
-  m.receiveShadows = true;
-  new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0, friction: 0.8 }, scene);
-  return m;
+  return finish();
+  function finish() {
+    const m = g.build('gelaende', scene, mat, { normals: true })!;
+    m.receiveShadows = true;
+    new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0, friction: 0.8 }, scene);
+    return m;
+  }
 }
