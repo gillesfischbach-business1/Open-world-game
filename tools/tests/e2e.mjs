@@ -561,8 +561,10 @@ try {
   // Langzeitlauf: 10 Spielminuten ohne Bild; danach Rechtsverkehr auf Zweirichtungsstraßen geometrisch prüfen
   const run = await V.page.evaluate(() => {
     const L = window.__letz, T = L.traffic, N = L.net, sim = T.simulate(600, L.player.position.clone(), 0.1);
-    let bad = 0, n = 0; for (const c of T.cars) { if (c.kind !== 'traffic' || c.dormant || c.man || c.park || c.body || c.path.oneway || c.lcT > 0 || c.path.nd) continue;
-      const q = N.sample(c.path, c.s, c.dir, 0, { x: 0, y: 0, z: 0, dx: 0, dz: 0 }), side = (c.pos.x - q.x) * (-q.dz) + (c.pos.z - q.z) * q.dx; n++; if (side < 0.3) bad++; }
+    // Stichprobe: geparkte Autos zählen nicht mit – reicht sie nicht, nach je 60 Spielsekunden erneut zählen (höchstens 4-mal)
+    let bad = 0, n = 0; for (let k = 0; k < 4 && n < 5; k++) { if (k) T.simulate(60, L.player.position.clone(), 0.1);
+      for (const c of T.cars) { if (c.kind !== 'traffic' || c.dormant || c.man || c.park || c.body || c.path.oneway || c.lcT > 0 || c.path.nd) continue;
+      const q = N.sample(c.path, c.s, c.dir, 0, { x: 0, y: 0, z: 0, dx: 0, dz: 0 }), side = (c.pos.x - q.x) * (-q.dz) + (c.pos.z - q.z) * q.dx; n++; if (side < 0.3) bad++; } }
     return { sim, bad, n, park: { ...T.parking.stats } };
   });
   check('Verkehr: rechte Fahrbahnseite', run.n >= 5 && run.bad === 0 && run.sim.laneErr === 0, `${run.bad} von ${run.n} Autos links der Mitte, im Lauf ${(run.sim.laneErr * 100).toFixed(1)} %`);
