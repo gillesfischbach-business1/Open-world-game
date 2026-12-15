@@ -38,6 +38,13 @@
       "stufe": "low 1.0–1.18 (gelernt), Samsung Internet 31",
       "echt": "Ø 54/57/58/59 FPS, 5 %-Werte 42/52/55/56, 0,7 % Ruckler (14.12.2026)",
       "sim": "low 1.18: 60 FPS überall (8,8–10,5 ms, Prozessor-Engpass) – Vorhersage an der 60-Hz-Grenze, Abweichung ≤ 10 %; Faktoren unverändert. mid 1.69: 52–60 FPS geschätzt"
+    },
+    {
+      "fassung": "37a3b53",
+      "ort": "alle 4 Abschnitte (?bench)",
+      "stufe": "low 1.18–1.22 (gelernt), Samsung Internet 31",
+      "echt": "Ø 59/59/59/59 FPS, 5 %-Werte 56/56/56/57, 0 % Ruckler, schlechtestes Bild 43 ms, kein Abbau-Schritt (15.12.2026)",
+      "sim": "low 1.18: 60 FPS überall – stimmt. Regler-Nachbildung: Ende der Messung speichert Stufe mid für den nächsten Start"
     }
   ]
 }
