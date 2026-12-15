@@ -99,7 +99,7 @@ export class PerfManager {
   scale = 1; maxScale = 1; fps = 60; minFps = 60; target: number; log: string[] = [];
   private ladder: Array<{ name: string; down: () => void; up: () => void; on: boolean }> = [];
   private samples: number[] = []; private winT = 0; private bad = 0; private good = 0; private warm = 3; private knobs!: Knobs;
-  private saveT = 0; private stepIdx = 0;
+  private saveT = 0; private stepIdx = 0; private frozen = false;
   constructor() {
     this.device = detectDevice();
     const q = new URLSearchParams(location.search).get('q');
@@ -122,7 +122,7 @@ export class PerfManager {
   private capScale() { const css = Math.max(320 * 480, innerWidth * innerHeight); return Math.max(0.3, Math.min(this.device.dpr, Math.sqrt(this.preset.maxMP * 1e6 / css))); }
   attach(k: Knobs) {
     this.knobs = k; this.maxScale = this.capScale(); this.scale = this.maxScale;
-    if (learnedScale(this.load(), this.device.gpu)) this.scale = Math.min(this.maxScale, learnedScale(this.load(), this.device.gpu)!);
+    const ls = learnedScale(this.load(), this.device.gpu, this.maxScale); if (ls) this.scale = Math.min(this.maxScale, ls);
     k.scale(this.scale);
     const p = this.preset;
     // Abbau-Reihenfolge: billig für das Auge zuerst
@@ -141,7 +141,7 @@ export class PerfManager {
 
   /** einmal pro Bild mit der Bildzeit (Sekunden) aufrufen */
   frame(dt: number) {
-    if (!this.knobs || document.hidden || dt <= 0) return;
+    if (!this.knobs || this.frozen || document.hidden || dt <= 0) return;
     this.samples.push(dt); this.winT += dt; this.saveT += dt;
     if (this.winT < 1) return;
     const n = this.samples.length;
@@ -179,17 +179,32 @@ export class PerfManager {
   }
   /** Fenstergröße geändert */
   resize() { if (!this.knobs) return; this.maxScale = this.capScale(); this.scale = Math.min(this.scale, this.maxScale); this.knobs.scale(this.scale); }
-  private load(): { gpu: string; tier: Tier; fps: number; scale: number } | null { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } }
+  /**
+   * Ende des Leistungstests (?bench): dessen Messung ist die beste Auskunft über das Gerät und gilt für den nächsten Start.
+   * Viel Reserve ohne Einsparung → eine Stufe höher (Handys höchstens mid), auch wenn die Auflösung noch nicht ganz oben war.
+   * Danach lernt diese Seite nichts mehr: hinter der Ergebnisseite läuft das Spiel weiter (Kopieren, App-Wechsel, Hitze),
+   * und das überschrieb sonst die Messung (echte Messung S20 FE, 15.12.2026: blieb dadurch auf „low“).
+   */
+  benchDone(avgFps: number, p5Fps: number) {
+    let tier = this.tier;
+    if (this.stepIdx >= 4 && tier !== 'low') tier = tier === 'high' ? 'mid' : 'low';
+    else if (this.stepIdx === 0 && avgFps >= this.target * 1.3 && p5Fps >= this.target * 0.9) tier = this.up(tier);
+    this.store(tier, avgFps); this.frozen = true;
+  }
+  private up(t: Tier): Tier { const cap: Tier = this.device.mobile ? 'mid' : 'high'; return t === 'low' ? 'mid' : t === 'mid' && cap === 'high' ? 'high' : t; }
+  private store(tier: Tier, fps: number) {
+    // Auflösung auch als Anteil der Höchstgrenze: die Grenze hängt von Fenster und Drehung ab (hochkant ≠ quer)
+    try { localStorage.setItem(KEY, JSON.stringify({ gpu: this.device.gpu, tier, fps, scale: this.scale, rel: this.maxScale > 0 ? this.scale / this.maxScale : 1 })); } catch { /* egal */ }
+  }
+  private load(): { gpu: string; tier: Tier; fps: number; scale: number; rel?: number } | null { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } }
   save() {
+    if (this.frozen) return;
     // gelernt wird die tatsächlich tragfähige Stufe: viele Abbau-Schritte → eine Stufe tiefer beim nächsten Start
     let tier = this.tier; if (this.stepIdx >= 4 && tier !== 'low') tier = tier === 'high' ? 'mid' : 'low';
     // umgekehrt: läuft es ohne jede Einsparung, mit voller Auflösung und deutlich über dem Ziel → nächstes Mal eine Stufe höher
     // (Handys höchstens mid). Vorher konnte eine alte schlechte Messung das Gerät für immer auf low festhalten.
-    else if (this.stepIdx === 0 && this.scale >= this.maxScale - 0.02 && this.fps >= this.target * 1.3 && this.minFps >= this.target * 0.9) {
-      const cap: Tier = this.device.mobile ? 'mid' : 'high';
-      if (tier === 'low') tier = 'mid'; else if (tier === 'mid' && cap === 'high') tier = 'high';
-    }
-    try { localStorage.setItem(KEY, JSON.stringify({ gpu: this.device.gpu, tier, fps: this.fps, scale: this.scale })); } catch { /* egal */ }
+    else if (this.stepIdx === 0 && this.scale >= this.maxScale - 0.02 && this.fps >= this.target * 1.3 && this.minFps >= this.target * 0.9) tier = this.up(tier);
+    this.store(tier, this.fps);
   }
   /** Zusammenfassung für Anzeige, Tests und Messbericht */
   report() {
@@ -197,4 +212,6 @@ export class PerfManager {
       scale: +this.scale.toFixed(2), maxScale: +this.maxScale.toFixed(2), steps: this.ladder.slice(0, this.stepIdx).map(s => s.name), target: this.target, log: [...this.log] };
   }
 }
-function learnedScale(l: { gpu: string; scale: number } | null, gpu: string) { return l && l.gpu === gpu && l.scale > 0 ? l.scale : null; }
+function learnedScale(l: { gpu: string; scale: number; rel?: number } | null, gpu: string, max: number) {
+  if (!l || l.gpu !== gpu) return null; if (l.rel && l.rel > 0) return l.rel * max; return l.scale > 0 ? l.scale : null;
+}

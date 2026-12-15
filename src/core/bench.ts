@@ -58,7 +58,7 @@ export class Bench {
       memoryMB: mem ? Math.round(mem / 1048576) : undefined, loadS: +this.loadS.toFixed(1), verdict,
     };
     (window as unknown as { __bench: BenchResult }).__bench = res;
-    this.perf.save();
+    this.perf.benchDone(o.avgFps, o.p5Fps); // Messung gilt für den nächsten Start; danach lernt diese Seite nichts mehr
     this.show(res);
     window.dispatchEvent(new CustomEvent('bench-done', { detail: res }));
   }

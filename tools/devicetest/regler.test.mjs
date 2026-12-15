@@ -52,5 +52,22 @@ const lauf = (pm, sek, fps, hang = []) => { for (let s = 0; s < sek; s++) { let 
   check('Menschen kommen vor der Überschärfe (>100 %) zurück', iMensch >= 0 && (iUeber100 < 0 || iMensch < iUeber100), `„wieder Menschen“ bei Eintrag ${iMensch}, erste Auflösung über 100 % bei ${iUeber100}`);
   void st;
 }
+// 4. Leistungstest-Ergebnis zählt (echte Messung S20 FE, 15.12.2026): 57 FPS Ø, 5 %-Wert 51, kein Abbau – aber die Auflösung
+//    war am Ende noch nicht ganz oben. Vorher: kein Aufstieg, und das weiterlaufende Spiel hinter der Ergebnisseite
+//    überschrieb die Messung später mit schlechteren Werten → Handy blieb auf „low“.
+{
+  const { pm } = neu({ gpu: 'Adreno (TM) 650', tier: 'low', fps: 59, scale: 0.88 }); lauf(pm, 45, 57);
+  pm.benchDone(57, 51);
+  const nachTest = JSON.parse(mem.get('letz-perf-v1'));
+  lauf(pm, 60, 20); pm.save(); // danach: Ergebnisseite offen, Telefon heiß / im Hintergrund – darf nichts mehr lernen
+  const spaeter = JSON.parse(mem.get('letz-perf-v1'));
+  check('Leistungstest mit viel Reserve: nächster Start eine Stufe höher', nachTest.tier === 'mid', `gespeichert ${nachTest.tier}`);
+  check('Nach dem Leistungstest wird nichts mehr überschrieben', spaeter.tier === 'mid' && spaeter.fps >= 50, `später gespeichert ${spaeter.tier}, ${spaeter.fps.toFixed(0)} FPS`);
+}
+// 5. Auflösung wird relativ gelernt: hochkant gelernt, quer gestartet (andere Höchstgrenze) → gleicher Anteil, nicht derselbe Absolutwert
+{
+  const { pm } = neu(); lauf(pm, 30, 59); pm.save(); const hoch = pm.report(), g = JSON.parse(mem.get('letz-perf-v1'));
+  check('Auflösung wird als Anteil der Höchstgrenze gespeichert', typeof g.rel === 'number' && Math.abs(g.rel - hoch.scale / hoch.maxScale) < 0.02, `rel ${g.rel}, Auflösung ${hoch.scale}/${hoch.maxScale}`);
+}
 console.log(fail ? `\n${fail} Fehler` : '\nRegler-Prüfungen bestanden.');
 process.exit(fail ? 1 : 0);
